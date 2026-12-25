@@ -184,7 +184,10 @@ type persistedState struct {
 	// where it wants it, instead of reconnecting for no reason.
 	PinnedHostname string    `json:"pinned_hostname,omitempty"`
 	LastSwitchAt   time.Time `json:"last_switch_at"`
-	AutoSwitch     *bool     `json:"auto_switch,omitempty"`
+	// LastAttemptAt is the last switch attempt, successful or not. It is separate
+	// from LastSwitchAt because that one also means "arrived on this server at".
+	LastAttemptAt time.Time `json:"last_attempt_at"`
+	AutoSwitch    *bool     `json:"auto_switch,omitempty"`
 	// AccountTier is the Proton account's highest usable server tier, remembered so
 	// a restart while Proton is unreachable still avoids servers the account cannot
 	// connect to.

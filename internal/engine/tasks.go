@@ -33,9 +33,15 @@ func (e *Engine) refreshServerList(ctx context.Context, trigger string) {
 
 	// Ask what the account may actually use before applying the list, so the tier
 	// limit is in place when candidates are built.
-	tierChanged := e.refreshAccountInfo(ctx)
+	tierChanged, err := e.refreshAccountInfo(ctx)
 
-	logicals, lastModified, err := e.proton.Logicals(ctx, previousModified)
+	var logicals []proton.LogicalServer
+	var lastModified time.Time
+	// A login that just gave up waiting for a two-factor code must not start
+	// over at once: each wait blocks the run loop for its full timeout.
+	if !errors.Is(err, proton.ErrTOTPRequired) {
+		logicals, lastModified, err = e.proton.Logicals(ctx, previousModified)
+	}
 	switch {
 	case errors.Is(err, proton.ErrNotModified):
 		e.logger.Info("proton server list unchanged", "trigger", trigger)
@@ -56,10 +62,9 @@ func (e *Engine) refreshServerList(ctx context.Context, trigger string) {
 	case errors.Is(err, proton.ErrTOTPRequired):
 		e.logger.Warn("proton login needs a two-factor code",
 			"hint", "submit it on the dashboard, or set PROTON_TOTP_SECRET for unattended operation")
-		e.mutateSnapshot(func(snapshot *Snapshot) {
-			snapshot.Proton.LastFetchError = err.Error()
-			snapshot.Proton.NeedsTOTP = true
-		})
+		// NeedsTOTP is not set here: it follows the login that waits for the code,
+		// and that one has just given up.
+		e.mutateSnapshot(func(snapshot *Snapshot) { snapshot.Proton.LastFetchError = err.Error() })
 		return
 
 	case errors.Is(err, proton.ErrInvalidCredentials):
@@ -124,13 +129,13 @@ func (e *Engine) refreshServerList(ctx context.Context, trigger string) {
 //
 // tierChanged reports a change from a previously known tier, which means the
 // candidate list built under the old tier is stale.
-func (e *Engine) refreshAccountInfo(ctx context.Context) (tierChanged bool) {
+func (e *Engine) refreshAccountInfo(ctx context.Context) (tierChanged bool, err error) {
 	info, err := e.proton.Account(ctx)
 	if err != nil {
 		// Not fatal: without it nothing is filtered by tier, which is how this
 		// worked before the account was consulted at all.
 		e.logger.Warn("could not read the proton account details", "error", err)
-		return false
+		return false, err
 	}
 
 	tier := info.Tier
@@ -165,7 +170,7 @@ func (e *Engine) refreshAccountInfo(ctx context.Context) (tierChanged bool) {
 	if info.Delinquent != 0 {
 		e.logger.Warn("proton reports the account as delinquent, which can cause connections to be refused")
 	}
-	return tierChanged
+	return tierChanged, nil
 }
 
 // refreshLoads updates utilisation from the cheap loads endpoint. This is what

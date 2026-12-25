@@ -16,6 +16,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"strconv"
 	"time"
 )
@@ -301,6 +302,10 @@ func (c *Client) attempt(ctx context.Context, method, path string,
 // replaced the rejected session. Without that, concurrent 401s would each
 // spend the same single-use refresh token; every refresh after the first
 // would fail and trigger a needless full SRP login.
+//
+// A refresh that failed for a passing reason keeps the session: Proton has not
+// refused the token, and a full login risks its rate limit and may need a human to
+// type a two-factor code.
 func (c *Client) renewSession(ctx context.Context, rejected Session) (err error) {
 	loginMutex.Lock()
 	defer loginMutex.Unlock()
@@ -310,11 +315,26 @@ func (c *Client) renewSession(ctx context.Context, rejected Session) (err error)
 	}
 	c.logger.Debug("proton access token rejected, refreshing session")
 	if refreshErr := c.refresh(ctx); refreshErr != nil {
+		if isTransient(refreshErr) {
+			return fmt.Errorf("refreshing the proton session: %w", refreshErr)
+		}
 		c.logger.Debug("proton refresh failed, logging in again", "error", refreshErr)
 		c.session.clear()
 		return c.login(ctx)
 	}
 	return nil
+}
+
+// isTransient reports whether a request failed without Proton judging it: the
+// connection broke, or the API was overloaded or down.
+func isTransient(err error) bool {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return true
+	}
+	var apiErr *APIError
+	return errors.As(err, &apiErr) &&
+		(apiErr.Retryable() || apiErr.HTTPStatus >= http.StatusInternalServerError)
 }
 
 // do performs a single HTTP request, decoding the body into out on success.

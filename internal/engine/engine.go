@@ -272,6 +272,14 @@ func New(opts Options) (engine *Engine, err error) {
 	// A remembered tier applies immediately, so a restart while Proton is
 	// unreachable does not consider servers the account cannot use.
 	engine.accountTier = engine.state.snapshot().AccountTier
+
+	if engine.manual != nil {
+		// The login blocks the run loop while it waits, so nothing else would
+		// publish that a code is needed until it was too late to submit one.
+		engine.manual.OnWaiting(func(waiting bool) {
+			engine.mutateSnapshot(func(snapshot *Snapshot) { snapshot.Proton.NeedsTOTP = waiting })
+		})
+	}
 	return engine, nil
 }
 
@@ -926,18 +934,25 @@ func (e *Engine) blockedViews(currentHostname string) (views []CandidateView) {
 }
 
 func (e *Engine) cooldownRemaining() time.Duration {
-	return e.remainingSince(e.cfg.Switch.Cooldown)
+	return remainingSince(e.state.snapshot().LastSwitchAt, e.cfg.Switch.Cooldown)
 }
 
 // minIntervalRemaining is the hard floor between automatic switches. Unlike the
 // cooldown, no trigger bypasses it: it is the guarantee that the tunnel - and
 // every connection through it - cannot be torn down more often than this.
+//
+// It counts attempts rather than successes: a switch that could not be verified
+// has torn the tunnel down just the same.
 func (e *Engine) minIntervalRemaining() time.Duration {
-	return e.remainingSince(e.cfg.Switch.MinInterval)
+	persisted := e.state.snapshot()
+	last := persisted.LastSwitchAt
+	if persisted.LastAttemptAt.After(last) {
+		last = persisted.LastAttemptAt
+	}
+	return remainingSince(last, e.cfg.Switch.MinInterval)
 }
 
-func (e *Engine) remainingSince(window time.Duration) time.Duration {
-	last := e.state.snapshot().LastSwitchAt
+func remainingSince(last time.Time, window time.Duration) time.Duration {
 	if last.IsZero() || window <= 0 {
 		return 0
 	}

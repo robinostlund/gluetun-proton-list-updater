@@ -133,8 +133,20 @@ func (c *Client) SetStatus(ctx context.Context, status string) (outcome string, 
 // Reconnect stops and then starts the tunnel, leaving server choice to
 // Gluetun's own filters. Used as a fallback when pinning a hostname is not
 // possible.
+//
+// Once the stop is on its way the start always follows, even if ctx is cancelled in
+// between or the stop is not confirmed in time. A tunnel left stopped looks exactly
+// like one an operator stopped, so nothing would ever start it again. Each request
+// is still bounded by the mutation timeout.
 func (c *Client) Reconnect(ctx context.Context) (outcome string, err error) {
-	if _, err := c.SetStatus(ctx, StatusStopped); err != nil {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
+	ctx = context.WithoutCancel(ctx)
+
+	// Gluetun runs state changes one at a time, so a start sent after a stop that
+	// timed out is queued behind it.
+	if _, err := c.SetStatus(ctx, StatusStopped); err != nil && !errors.Is(err, ErrTimedOut) {
 		return "", fmt.Errorf("stopping tunnel: %w", err)
 	}
 	outcome, err = c.SetStatus(ctx, StatusRunning)

@@ -95,7 +95,7 @@ Dashboard: <http://localhost:8080>
 | **Gluetun setting** | `STORAGE_SERVERS_ENABLED=yes` | (the default) | With server storage off, Gluetun keeps no server data on disk and reads none, so the curated list written here is ignored. |
 | **Proton account** | paid | paid | Proton's server list has required authentication since 2025 — an unauthenticated `/vpn/v1/logicals` answers `401`. There is no credential-free mode. |
 | **Docker Engine** | `20.10` | `24+` | `docker compose` v2 syntax; multi-arch images are `linux/amd64` and `linux/arm64`. |
-| **Go** (only to build from source) | `1.23` | `1.24` | The module targets 1.23; the container image builds with 1.24. |
+| **Go** (only to build from source) | `1.27.5` | `1.27.5` | Older 1.27 and earlier toolchains have known vulnerabilities in the standard library. Go downloads the right toolchain by itself unless `GOTOOLCHAIN=local` is set. |
 
 Verified against Gluetun `v3.41.3` and `latest` by integration tests that run against a
 real Gluetun container — see [Development](#development). The ProtonVPN schema version has been `4`
@@ -891,7 +891,7 @@ threshold means nothing happens unless a server is meaningfully better.
 
 | Guard | Default | What it does |
 |---|---|---|
-| `SWITCHING_MIN_INTERVAL` | `5m` | **Hard floor. Nothing bypasses it**, not even an overloaded server. This is the guarantee on how often the tunnel can drop. |
+| `SWITCHING_MIN_INTERVAL` | `5m` | **Hard floor. Nothing bypasses it**, not even an overloaded server. This is the guarantee on how often the tunnel can drop, so failed attempts count too. |
 | `SWITCHING_COOLDOWN` | `15m` | Normal spacing between automatic switches. Only the load trigger may skip it. |
 | `SWITCHING_MIN_IMPROVEMENT` | `0.10` | The score gap the challenger must win by. With the default weights, 0.10 is roughly "10 % less loaded" or "15 ms closer". The main defence against flapping. |
 | `SWITCHING_EVALUATION_INTERVAL` | `5m` | How often the decision is *considered*. Considering is free; only the guards above allow acting. An evaluation also runs immediately whenever Gluetun becomes usable, so a slow-starting Gluetun does not leave the tunnel unmanaged until the next tick. |
@@ -1133,7 +1133,7 @@ would bury the useful rows under hundreds of self-inflicted ones.
 | Variable | Default | Description |
 |---|---|---|
 | `SWITCHING_AUTO` | `true` | Automatic switching (dashboard toggle persists) |
-| `SWITCHING_MODE` | `settings` | `settings` pins an exact hostname; `status` just stop/starts and lets Gluetun choose; `none` never touches the tunnel |
+| `SWITCHING_MODE` | `settings` | `settings` pins an exact hostname; `status` just stop/starts and lets Gluetun choose, and only switches automatically when the current server can be identified from its exit address; `none` never touches the tunnel |
 | `SWITCHING_MIN_IMPROVEMENT` | `0.10` | Score gap required to switch |
 | `SWITCHING_COOLDOWN` | `15m` | Normal spacing between automatic switches |
 | `SWITCHING_MIN_INTERVAL` | `5m` | Hard floor between automatic switches; nothing bypasses it |
@@ -1195,7 +1195,7 @@ The failure modes this was built around, and what happens:
 | **Gluetun rejects a hostname** | Next candidate is tried; if all are refused, a *"restart Gluetun"* banner explains why. |
 | **Gluetun is not using ProtonVPN** | Detected and warned about; switching is suspended. |
 | **Tunnel deliberately stopped** | Left alone — the tool never starts a tunnel you stopped. |
-| **Tunnel crashed** | Treated as actionable: moving to another server is usually what fixes it. |
+| **Tunnel crashed** | Treated as actionable: moving to another server is usually what fixes it. Gluetun only applies the new server when its own retry backoff runs out, so verification waits for that, up to `SWITCHING_VERIFY_TIMEOUT`. |
 | **Gluetun mid-transition** (`starting`/`stopping`) | No state change is sent, because Gluetun would block on it until the transition finished. |
 | **A state change times out** | Treated as "outcome unknown" and verified, never re-sent — a slow Gluetun must not cause a second reconnect. |
 | **Cross-country pin** | The chosen server's own country and city are sent with the hostname, so Gluetun's AND-combined filters can never intersect to nothing (which would crash its VPN loop). |
