@@ -49,15 +49,15 @@ func TestUnsupportedAppVersionIsUpgradedAndRetried(t *testing.T) {
 	var lookups atomic.Int32
 	resolver := func(context.Context) (string, error) {
 		lookups.Add(1)
-		return "4.19.0", nil
+		return "7.0.0", nil
 	}
-	client, requests := newVersionTestClient(t, "linux-vpn-gui@4.19.0", resolver)
+	client, requests := newVersionTestClient(t, "linux-vpn-gui@7.0.0", resolver)
 
 	if _, err := client.Loads(context.Background()); err != nil {
 		t.Fatalf("Loads: %v", err)
 	}
-	if got := client.AppVersion(); got != "linux-vpn-gui@4.19.0" {
-		t.Errorf("AppVersion = %q, want linux-vpn-gui@4.19.0", got)
+	if got := client.AppVersion(); got != "linux-vpn-gui@7.0.0" {
+		t.Errorf("AppVersion = %q, want linux-vpn-gui@7.0.0", got)
 	}
 	if requests.Load() != 2 || lookups.Load() != 1 {
 		t.Errorf("requests=%d lookups=%d, want 2 and 1", requests.Load(), lookups.Load())
@@ -74,7 +74,7 @@ func TestUnsupportedAppVersionIsUpgradedAndRetried(t *testing.T) {
 
 func TestUnsupportedAppVersionWithoutResolverFails(t *testing.T) {
 	t.Parallel()
-	client, requests := newVersionTestClient(t, "linux-vpn-gui@4.19.0", nil)
+	client, requests := newVersionTestClient(t, "linux-vpn-gui@7.0.0", nil)
 
 	_, err := client.Loads(context.Background())
 	var apiErr *APIError
@@ -93,7 +93,7 @@ func TestUnsupportedAppVersionLookupIsRateLimited(t *testing.T) {
 		lookups.Add(1)
 		return "", errors.New("github unavailable")
 	}
-	client, _ := newVersionTestClient(t, "linux-vpn-gui@4.19.0", resolver)
+	client, _ := newVersionTestClient(t, "linux-vpn-gui@7.0.0", resolver)
 
 	for range 3 {
 		if _, err := client.Loads(context.Background()); err == nil {
@@ -107,10 +107,10 @@ func TestUnsupportedAppVersionLookupIsRateLimited(t *testing.T) {
 
 func TestNewestStableTag(t *testing.T) {
 	t.Parallel()
-	tags := []string{"v4.9.7", "v4.19.0", "v4.18.8", "v5.0.0-beta1", "debian/4.20.0", "v4.10.2"}
+	tags := []string{"v6.9.7", "v7.0.0", "v6.3.0", "v8.0.0-beta1", "debian/7.1.0", "v6.10.2"}
 	version, ok := newestStableTag(tags)
-	if !ok || version != "4.19.0" {
-		t.Errorf("newestStableTag = %q, %v; want 4.19.0, true", version, ok)
+	if !ok || version != "7.0.0" {
+		t.Errorf("newestStableTag = %q, %v; want 7.0.0, true", version, ok)
 	}
 	if _, ok := newestStableTag([]string{"nightly"}); ok {
 		t.Error("newestStableTag found a version among non-release tags")
