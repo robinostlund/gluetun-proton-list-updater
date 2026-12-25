@@ -49,7 +49,9 @@ type ManualCodeProvider struct {
 
 	mu      sync.Mutex
 	waiting bool
-	codes   chan string
+	// onWaiting is told whenever a login starts or stops waiting for a code.
+	onWaiting func(waiting bool)
+	codes     chan string
 }
 
 // NewManualCodeProvider returns a provider that blocks until Submit is called.
@@ -105,8 +107,23 @@ func (p *ManualCodeProvider) Waiting() bool {
 	return p.waiting
 }
 
+// OnWaiting registers a callback for when a login starts or stops waiting.
+//
+// The login blocks its caller for as long as it waits, so whoever displays the
+// prompt has to be told: it cannot rely on that caller to publish anything.
+func (p *ManualCodeProvider) OnWaiting(callback func(waiting bool)) {
+	p.mu.Lock()
+	p.onWaiting = callback
+	p.mu.Unlock()
+}
+
 func (p *ManualCodeProvider) setWaiting(waiting bool) {
 	p.mu.Lock()
 	p.waiting = waiting
+	callback := p.onWaiting
 	p.mu.Unlock()
+	// Called without the lock, so the callback may itself ask Waiting.
+	if callback != nil {
+		callback(waiting)
+	}
 }

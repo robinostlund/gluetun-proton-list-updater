@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -272,6 +273,38 @@ func TestReconnectStopsThenStarts(t *testing.T) {
 		t.Fatalf("Reconnect: %v", err)
 	}
 	if len(statuses) != 2 || statuses[0] != StatusStopped || statuses[1] != StatusRunning {
+		t.Errorf("statuses = %v, want [stopped running]", statuses)
+	}
+}
+
+// A stop that is not confirmed in time may still be applied, so the start has to follow.
+func TestReconnectStartsAfterAnUnconfirmedStop(t *testing.T) {
+	t.Parallel()
+
+	var mu sync.Mutex
+	var statuses []string
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body struct {
+			Status string `json:"status"`
+		}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		mu.Lock()
+		statuses = append(statuses, body.Status)
+		mu.Unlock()
+		if body.Status == StatusStopped {
+			time.Sleep(500 * time.Millisecond)
+		}
+		_, _ = io.WriteString(w, `{"outcome":"ok"}`)
+	}))
+	t.Cleanup(server.Close)
+	client := New(Options{BaseURL: server.URL, MutationTimeout: 200 * time.Millisecond})
+
+	if _, err := client.Reconnect(context.Background()); err != nil {
+		t.Fatalf("Reconnect: %v", err)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(statuses) != 2 || statuses[1] != StatusRunning {
 		t.Errorf("statuses = %v, want [stopped running]", statuses)
 	}
 }

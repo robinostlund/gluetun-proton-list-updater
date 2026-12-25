@@ -208,6 +208,16 @@ func (e *Engine) decide(current scoring.Scored, haveCurrent bool, best scoring.S
 	}
 
 	if !haveCurrent {
+		// In status mode Gluetun picks the server, and its exit address often
+		// matches no address Proton publishes. Not knowing where the tunnel is, is
+		// then the normal state and one more reconnect does not change it: acting
+		// on it would drop the tunnel again and again, for ever.
+		if e.cfg.Switch.Mode == config.ReconnectStatus {
+			if hostname, _ := e.currentHostname(); hostname == "" {
+				return decision{explanation: "the current server cannot be identified, and in " +
+					"status mode reconnecting would not change that"}
+			}
+		}
 		// Either the tunnel is on a server outside the allowed set, or it is
 		// down. Either way, moving it to the best candidate is right.
 		return decision{shouldSwitch: true, reason: "current server unknown or not allowed"}
@@ -361,7 +371,7 @@ func (e *Engine) tryCandidates(ctx context.Context, candidates []scoring.Scored,
 				"hostname", target.Candidate.Hostname, "outcome", outcome)
 		}
 
-		publicIP, verifyErr := e.verifyTunnel(ctx, target, previousIP)
+		publicIP, verifyErr := e.verifyTunnel(ctx, target, previousIP, mayStillBeCrashed(outcome))
 		if verifyErr != nil {
 			// The tunnel did not come up on the new server in time. Report it
 			// and stop: retrying immediately would only pile reconnects on top
@@ -563,6 +573,18 @@ func outcomeMeansNotRestarted(outcome string) bool {
 	}
 }
 
+// mayStillBeCrashed reports whether a "crashed" status seen right after a change may
+// describe the previous server rather than the new one.
+//
+// Gluetun does not restart a crashed VPN loop on request, not even through its status
+// route: it answers "already crashed", stores the selection, and uses it when its own
+// retry backoff runs out. An empty outcome means the request timed out, so what state
+// the loop was in is unknown and the same applies.
+func mayStillBeCrashed(outcome string) bool {
+	outcome = strings.TrimSpace(strings.ToLower(outcome))
+	return outcome == "" || outcome == "already crashed"
+}
+
 // verifyTunnel confirms the tunnel really moved to the requested server.
 //
 // It verifies Gluetun's own reported selection rather than the observed public IP,
@@ -580,7 +602,12 @@ func outcomeMeansNotRestarted(outcome string) bool {
 // is the only thing that decides where the tunnel connects - so those two facts
 // together mean it is on the requested server. The public IP is recorded for
 // display, and never gates the result.
-func (e *Engine) verifyTunnel(ctx context.Context, target scoring.Scored, previousIP string) (publicIP string, err error) {
+//
+// staleCrash means a crashed status may still be the old one, so it is waited out
+// instead of being taken as the new server failing. See mayStillBeCrashed.
+func (e *Engine) verifyTunnel(ctx context.Context, target scoring.Scored, previousIP string,
+	staleCrash bool,
+) (publicIP string, err error) {
 	deadline := time.Now().Add(e.cfg.Switch.VerifyTimeout)
 	const pollInterval = 2 * time.Second
 
@@ -606,6 +633,9 @@ func (e *Engine) verifyTunnel(ctx context.Context, target scoring.Scored, previo
 			lastStatus = status
 			switch status {
 			case gluetunapi.StatusCrashed:
+				if staleCrash {
+					break
+				}
 				// No point waiting out the timeout: Gluetun cannot connect with
 				// this selection and will keep retrying the same thing.
 				return e.bestEffortPublicIP(ctx), fmt.Errorf(
@@ -703,6 +733,7 @@ func (e *Engine) recordSwitch(previousHostname string, previous scoring.Scored, 
 
 	if err := e.state.update(func(state *persistedState) {
 		state.History = append(state.History, record)
+		state.LastAttemptAt = record.At
 		if switchErr == nil {
 			state.LastSwitchAt = record.At
 		}
@@ -773,7 +804,7 @@ func (e *Engine) switchTo(ctx context.Context, hostname string) (err error) {
 		e.logger.Info("gluetun accepted the requested server", "hostname", hostname, "outcome", outcome)
 	}
 
-	publicIP, err := e.verifyTunnel(ctx, target, previousIP)
+	publicIP, err := e.verifyTunnel(ctx, target, previousIP, mayStillBeCrashed(outcome))
 	e.recordSwitch(currentHostname, current, haveCurrent, target, "manual", publicIP, err)
 	if err != nil {
 		return err

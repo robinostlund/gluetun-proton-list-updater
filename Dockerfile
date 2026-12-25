@@ -2,7 +2,7 @@
 
 # Build stage. BUILDPLATFORM keeps the compiler running natively while
 # cross-compiling for TARGETPLATFORM, which is far faster than emulation.
-FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine AS build
 
 WORKDIR /src
 

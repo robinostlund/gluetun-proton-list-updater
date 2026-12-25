@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -179,6 +180,59 @@ func TestExpiredTokenIsRefreshedTransparently(t *testing.T) {
 	}
 	if store.saved.AccessToken != "new-access" {
 		t.Errorf("refreshed session was not persisted: %+v", store.saved)
+	}
+}
+
+// Proton being briefly down during a refresh says nothing about the refresh token.
+// Logging in from scratch then risks the login rate limit and a two-factor prompt.
+func TestATransientRefreshFailureKeepsTheSession(t *testing.T) {
+	t.Parallel()
+
+	var refreshes atomic.Int32
+	client, _ := newTestClient(t, &memoryStore{session: validSession()},
+		func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path == "/auth/refresh" && refreshes.Add(1) == 1:
+				w.Header().Set("Retry-After", "0")
+				w.WriteHeader(http.StatusServiceUnavailable)
+				_, _ = io.WriteString(w, `{"Code":503,"Error":"try later"}`)
+			case r.URL.Path == "/auth/refresh":
+				_, _ = io.WriteString(w, `{"Code":1000,"AccessToken":"new-access","RefreshToken":"new-refresh"}`)
+			case strings.HasPrefix(r.URL.Path, "/auth"):
+				t.Errorf("unexpected login request %s", r.URL.Path)
+				w.WriteHeader(http.StatusBadRequest)
+			case r.Header.Get("Authorization") != "Bearer new-access":
+				w.WriteHeader(http.StatusUnauthorized)
+				_, _ = io.WriteString(w, `{"Code":401,"Error":"Invalid access token"}`)
+			default:
+				_, _ = io.WriteString(w, `{"Code":1000,"LogicalServers":[{"ID":"a","Load":1,"Status":1}]}`)
+			}
+		})
+
+	if _, err := client.Loads(context.Background()); err != nil {
+		t.Fatalf("Loads: %v", err)
+	}
+}
+
+// A refresh token Proton refuses is dead, and only then is a new login right.
+func TestARefusedRefreshTokenLogsInAgain(t *testing.T) {
+	t.Parallel()
+
+	var logins atomic.Int32
+	client, _ := newTestClient(t, &memoryStore{session: validSession()},
+		func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path == "/auth/info" {
+				logins.Add(1)
+			}
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = io.WriteString(w, `{"Code":10013,"Error":"Invalid refresh token"}`)
+		})
+
+	if _, err := client.Loads(context.Background()); err == nil {
+		t.Fatal("want an error: the fake refuses the login too")
+	}
+	if logins.Load() == 0 {
+		t.Error("a refused refresh token should lead to a new login")
 	}
 }
 
