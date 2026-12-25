@@ -22,6 +22,11 @@ import (
 // servers.json is left exactly as it was. The tool keeps managing the tunnel
 // with slightly stale data instead of falling over.
 func (e *Engine) refreshServerList(ctx context.Context, trigger string) {
+	if e.loginPending {
+		e.logger.Info("not fetching the proton server list: a login is waiting for a two-factor code",
+			"trigger", trigger)
+		return
+	}
 	e.setActivity("fetching Proton server list")
 	defer func() {
 		e.setActivity("")
@@ -33,14 +38,14 @@ func (e *Engine) refreshServerList(ctx context.Context, trigger string) {
 
 	// Ask what the account may actually use before applying the list, so the tier
 	// limit is in place when candidates are built.
-	tierChanged, err := e.refreshAccountInfo(ctx)
+	requestCtx := proton.WithoutPrompt(ctx)
+	tierChanged, err := e.refreshAccountInfo(requestCtx)
 
 	var logicals []proton.LogicalServer
 	var lastModified time.Time
-	// A login that just gave up waiting for a two-factor code must not start
-	// over at once: each wait blocks the run loop for its full timeout.
+	// Asking again would only repeat the login that just stopped for a code.
 	if !errors.Is(err, proton.ErrTOTPRequired) {
-		logicals, lastModified, err = e.proton.Logicals(ctx, previousModified)
+		logicals, lastModified, err = e.proton.Logicals(requestCtx, previousModified)
 	}
 	switch {
 	case errors.Is(err, proton.ErrNotModified):
@@ -62,9 +67,8 @@ func (e *Engine) refreshServerList(ctx context.Context, trigger string) {
 	case errors.Is(err, proton.ErrTOTPRequired):
 		e.logger.Warn("proton login needs a two-factor code",
 			"hint", "submit it on the dashboard, or set PROTON_TOTP_SECRET for unattended operation")
-		// NeedsTOTP is not set here: it follows the login that waits for the code,
-		// and that one has just given up.
 		e.mutateSnapshot(func(snapshot *Snapshot) { snapshot.Proton.LastFetchError = err.Error() })
+		e.startLogin(ctx)
 		return
 
 	case errors.Is(err, proton.ErrInvalidCredentials):
@@ -118,6 +122,31 @@ func (e *Engine) refreshServerList(ctx context.Context, trigger string) {
 		"took", time.Since(started).Truncate(time.Millisecond))
 
 	e.writeServersFile()
+}
+
+// startLogin logs in to Proton outside the run loop, because somebody has to type a
+// two-factor code first. The loop goes on managing the tunnel with the list it has.
+func (e *Engine) startLogin(ctx context.Context) {
+	if e.manual == nil || e.loginPending {
+		return
+	}
+	e.loginPending = true
+	go func() { e.loginResult <- e.proton.Login(ctx) }()
+}
+
+// finishLogin takes over in the run loop once that login has ended.
+func (e *Engine) finishLogin(ctx context.Context, err error) {
+	e.loginPending = false
+	if err != nil {
+		e.logger.Error("proton login failed; the next refresh tries again", "error", err)
+		e.mutateSnapshot(func(snapshot *Snapshot) { snapshot.Proton.LastFetchError = err.Error() })
+		e.publish()
+		return
+	}
+	// The same round as at startup: on a first run nothing has been fetched yet.
+	e.refreshServerList(ctx, "after login")
+	e.probeLatency(ctx, "after login")
+	e.evaluate(ctx, "after login", false)
 }
 
 // refreshAccountInfo learns the account's plan and its highest usable server
@@ -178,7 +207,7 @@ func (e *Engine) refreshAccountInfo(ctx context.Context) (tierChanged bool, err 
 func (e *Engine) refreshLoads(ctx context.Context, trigger string) {
 	// Not gated on having candidates: FILTER_MAX_LOAD can empty the list on a
 	// busy evening, and only a loads refresh can bring servers back.
-	if len(e.candidates) == 0 && len(e.logicalsInUse) == 0 {
+	if e.loginPending || (len(e.candidates) == 0 && len(e.logicalsInUse) == 0) {
 		return
 	}
 
@@ -188,8 +217,11 @@ func (e *Engine) refreshLoads(ctx context.Context, trigger string) {
 		e.publish()
 	}()
 
-	loads, err := e.proton.Loads(ctx)
+	loads, err := e.proton.Loads(proton.WithoutPrompt(ctx))
 	if err != nil {
+		if errors.Is(err, proton.ErrTOTPRequired) {
+			e.startLogin(ctx)
+		}
 		e.logger.Warn("could not refresh server loads", "trigger", trigger, "error", err)
 		e.mutateSnapshot(func(snapshot *Snapshot) { snapshot.Proton.LastLoadError = err.Error() })
 		return

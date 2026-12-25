@@ -219,6 +219,10 @@ func (c *Client) Account(ctx context.Context) (info AccountInfo, err error) {
 // is empty when not logged in.
 func (c *Client) SessionUID() string { return redactUID(c.session.get().UID) }
 
+// Login makes sure there is a usable session. It can wait for as long as the code
+// provider does, which is minutes when a human has to type the code.
+func (c *Client) Login(ctx context.Context) (err error) { return c.ensureSession(ctx) }
+
 // LoggedIn reports whether a usable session is held.
 func (c *Client) LoggedIn() bool { return c.session.get().valid() }
 

@@ -35,7 +35,8 @@ kvNM7qIK
 =q6vu
 -----END PGP SIGNATURE-----`
 
-// twoFactorProton is a Proton API whose login stops at the two-factor step.
+// twoFactorProton is a Proton API whose login stops at the two-factor step, and which
+// accepts any code.
 func twoFactorProton(t *testing.T, password string) *httptest.Server {
 	t.Helper()
 	const bits = 2048
@@ -83,6 +84,12 @@ func twoFactorProton(t *testing.T, password string) *httptest.Server {
 				"Scopes": []string{"twofactor"}, "ServerProof": encode(proof),
 				"2FA": map[string]any{"Enabled": 1},
 			})
+		case "/auth/2fa":
+			_, _ = io.WriteString(w, `{"Code":1000,"Scopes":["vpn"]}`)
+		case "/vpn/v2":
+			_, _ = io.WriteString(w, `{"Code":1000,"VPN":{"Status":1,"PlanName":"vpn2022","MaxTier":2}}`)
+		case "/vpn/v1/logicals":
+			_, _ = io.WriteString(w, logicalsBody)
 		default:
 			t.Errorf("unexpected proton request %s", r.URL.Path)
 			http.NotFound(w, r)
@@ -92,10 +99,12 @@ func twoFactorProton(t *testing.T, password string) *httptest.Server {
 	return server
 }
 
-// The dashboard shows its code form from NeedsTOTP. The login blocks the run loop, so
-// the flag has to be published while it waits, and one refresh must only wait once.
-func TestTheTwoFactorPromptIsPublishedWhileTheLoginWaits(t *testing.T) {
-	manual := proton.NewManualCodeProvider(time.Second)
+// newTwoFactorHarness is a harness whose Proton session has to be created with a code
+// typed by a human.
+func newTwoFactorHarness(t *testing.T, codeTimeout time.Duration) (*harness, *proton.ManualCodeProvider) {
+	t.Helper()
+	h := newHarness(t, false, nil)
+	manual := proton.NewManualCodeProvider(codeTimeout)
 	client, err := proton.New(proton.Options{
 		BaseURL: twoFactorProton(t, "secret").URL, AppVersion: "test", UserAgent: "test",
 		Username: "user@example.com", Password: "secret",
@@ -104,47 +113,65 @@ func TestTheTwoFactorPromptIsPublishedWhileTheLoginWaits(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	engine, err := New(Options{
-		Config: config.Config{StateDir: t.TempDir()}, Logger: quietLogger(),
-		Proton: client, Gluetun: gluetunapi.New(gluetunapi.Options{}), Manual: manual,
+	h.engine, err = New(Options{
+		Config: h.engine.cfg, Logger: quietLogger(),
+		Proton: client, Gluetun: h.engine.gluetun, Manual: manual,
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
+	return h, manual
+}
 
-	done := make(chan struct{})
-	go func() {
-		defer close(done)
-		engine.refreshServerList(context.Background(), "test")
-	}()
+// Waiting for somebody to type a code takes minutes. The dashboard has to show the
+// prompt meanwhile, and the run loop has to go on answering commands.
+func TestWaitingForATwoFactorCodeDoesNotBlockTheEngine(t *testing.T) {
+	h, _ := newTwoFactorHarness(t, time.Minute)
 
-	// Count the waits rather than time them: the SRP arithmetic is slow under the race
-	// detector, so elapsed time says little.
-	waits, waiting, prompted := 0, false, false
-	for running := true; running; {
-		select {
-		case <-done:
-			running = false
-		case <-time.After(10 * time.Millisecond):
-			if now := manual.Waiting(); now != waiting {
-				waiting = now
-				if waiting {
-					waits++
-				}
+	submitted := false
+	h.run(t, func() bool {
+		if !submitted && h.engine.Snapshot().Proton.NeedsTOTP {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			defer cancel()
+			if err := h.engine.SetAutoSwitch(ctx, true); err != nil {
+				t.Errorf("command while a login waits: %v", err)
 			}
-			prompted = prompted || engine.Snapshot().Proton.NeedsTOTP
+			// A refresh meanwhile must neither block nor start a second login.
+			if err := h.engine.RefreshList(ctx); err != nil {
+				t.Errorf("refresh while a login waits: %v", err)
+			}
+			submitted = h.engine.SubmitTOTP("123456")
 		}
-	}
+		// The code led to a login, a server list and a switch.
+		history := h.engine.Snapshot().History
+		return len(history) > 0 && history[0].Succeeded
+	})
 
-	if !prompted {
-		t.Error("NeedsTOTP was never published while the login waited for a code")
+	snapshot := h.engine.Snapshot().Proton
+	if !submitted || snapshot.NeedsTOTP || snapshot.LastFetchError != "" {
+		t.Errorf("submitted = %v, proton = %+v, want a finished login", submitted, snapshot)
 	}
-	if engine.Snapshot().Proton.NeedsTOTP {
-		t.Error("NeedsTOTP is still set although no login is waiting")
-	}
-	if waits != 1 {
-		t.Errorf("one refresh waited for a code %d times, want once", waits)
-	}
+}
+
+// Nobody typed a code in time: the prompt goes away, and the next refresh asks again.
+func TestAnUnansweredTwoFactorPromptCanBeRetried(t *testing.T) {
+	h, manual := newTwoFactorHarness(t, 300*time.Millisecond)
+
+	prompts, waiting, retried := 0, false, false
+	h.run(t, func() bool {
+		snapshot := h.engine.Snapshot().Proton
+		if now := manual.Waiting(); now != waiting {
+			waiting = now
+			if waiting {
+				prompts++
+			}
+		}
+		if !retried && prompts == 1 && !waiting && !snapshot.NeedsTOTP &&
+			strings.Contains(snapshot.LastFetchError, "no code submitted") {
+			retried = h.engine.RefreshList(context.Background()) == nil
+		}
+		return prompts == 2
+	})
 }
 
 // overrideGluetun puts a handler in front of the harness's fake. The override reports

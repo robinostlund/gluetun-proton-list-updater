@@ -25,7 +25,7 @@ RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     -o /out/gluetun-proton-updater ./cmd/gluetun-proton-updater
 
 # Runtime stage.
-FROM alpine:3.21
+FROM alpine:3.25
 
 # ca-certificates is required for TLS to the Proton API; tzdata makes the TZ
 # environment variable work so dashboard timestamps match the host.

@@ -80,12 +80,12 @@ git clone https://github.com/robinostlund/gluetun-proton-list-updater
 cd gluetun-proton-list-updater
 
 cp .env.example .env
-$EDITOR .env          # Proton credentials, WireGuard key, countries
+$EDITOR .env          # Proton credentials, WireGuard key, countries, dashboard password
 
 docker compose up -d
 ```
 
-Dashboard: <http://localhost:8080>
+Dashboard: <http://localhost:8080> — log in as `admin` with the `DASHBOARD_PASSWORD` from `.env`.
 
 ### Requirements and versions
 
@@ -160,7 +160,6 @@ HTTP_CONTROL_SERVER_AUTH_DEFAULT_ROLE: >-
 
 Then set `GLUETUN_API_KEY` to the same value on this container. (`"auth":"none"` also works and
 needs no key, but leaves the control server open to anything on that Docker network.) Without it,
-the tool falls back to `RECONNECT_MODE=status`-style behaviour only if you configure it — otherwise
 every switch is refused and the dashboard says so.
 
 **2. Do not set `SERVER_NAMES` or `SERVER_NUMBERS` on Gluetun.** Gluetun combines every
@@ -253,7 +252,8 @@ writing data nothing reads, and the warning and health failure go away.
 - **Unattended:** set `PROTON_TOTP_SECRET` to the account's base32 TOTP secret. Codes are
   generated automatically.
 - **Interactive:** leave it unset. When Proton asks for a code, the dashboard shows a form and
-  the login waits (10 minutes) for you to submit one.
+  the login waits (10 minutes) for you to submit one. Meanwhile the tool goes on managing the
+  tunnel with the server list it already has.
 
 FIDO2/hardware-key-only accounts cannot be used; the tool says so explicitly rather than
 looping.
@@ -433,7 +433,8 @@ panels for **Switch history**, **Recent activity**, **Effective settings** and *
 Live updates arrive over server-sent events. The page is a single self-contained asset — no CDN, no
 build step, works on an air-gapped network, and follows your light/dark preference.
 
-Optional HTTP basic auth via `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD`. `/healthz` stays
+HTTP basic auth via `DASHBOARD_USERNAME` / `DASHBOARD_PASSWORD`. The program does not demand it, but
+the compose file does: without it, anyone who can reach the port can stop the VPN. `/healthz` stays
 unauthenticated so Docker's health check works.
 
 ## Not switching during a transfer
@@ -829,7 +830,7 @@ Ask the tool. It evaluates the question against the **raw Proton response** cach
 it can explain servers that are not candidates:
 
 ```bash
-curl -s 'http://localhost:8080/api/explain?q=SE%23444' | jq
+curl -su admin 'http://localhost:8080/api/explain?q=SE%23444' | jq
 ```
 
 or type the name into the box in the dashboard's *Filtering* panel. It names every rule that
@@ -904,8 +905,8 @@ reconnect.
 
 To make it calmer still: raise `SWITCHING_COOLDOWN` and `SWITCHING_MIN_INTERVAL`, raise
 `SWITCHING_MIN_IMPROVEMENT` (e.g. `0.25`), or set `SWITCHING_LOAD_TRIGGER=0` to disable load-based
-switching. For a fully manual setup use `AUTO_SWITCH=false` and reconnect from the dashboard;
-`RECONNECT_MODE=none` never touches the tunnel at all and only maintains `servers.json`.
+switching. For a fully manual setup use `SWITCHING_AUTO=false` and reconnect from the dashboard;
+`SWITCHING_MODE=none` never touches the tunnel at all and only maintains `servers.json`.
 
 ### It reacts to Gluetun starting, without waiting for the next tick
 
@@ -1232,7 +1233,10 @@ what is being tested is Gluetun's API contract: that a hostname pin is accepted 
 an unknown hostname is a distinguishable `400`, that a cross-country pin does not crash the VPN
 loop, that stop/start works, and that the updater endpoint exists. A fake can only confirm that the
 code matches the author's understanding of the API; this confirms the understanding. Point it at
-another version with `make integration GLUETUN_VERSION=latest`.
+another version with `make integration GLUETUN_VERSION=latest`. CI runs both that and `v3.41.3`.
+
+Dependabot opens weekly pull requests for the Go modules, the Docker base images, the Gluetun version
+in the compose file and the GitHub Actions.
 
 The layout separates the pure logic from the I/O, so the interesting parts are testable without a
 network:

@@ -1,0 +1,38 @@
+# Weekly update pull requests, one per ecosystem. CI runs on each of them.
+version: 2
+
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+    # Most modules here are indirect, the cryptography included, and Dependabot
+    # skips those unless told otherwise.
+    allow:
+      - dependency-type: all
+    groups:
+      go-modules:
+        patterns: ["*"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  # The Go and Alpine images in the Dockerfile.
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      base-images:
+        patterns: ["*"]
+
+  # The Gluetun version in the example. Read its release notes before merging.
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
