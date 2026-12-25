@@ -18,14 +18,17 @@ import (
 const codeAppVersionUnsupported = 5003
 
 // AppVersionHeader returns the x-pm-appversion the official Linux GUI client
-// sends for a given release.
+// sends. Note that the version in that header is not the GTK app's own
+// release but that of the python-proton-vpn-api-core library it bundles
+// (proton/vpn/core/session_holder.py: ClientTypeMetadata.version defaults to
+// get_core_api_semver_version()). Proton's minimum is enforced against it.
 func AppVersionHeader(version string) string { return "linux-vpn-gui@" + version }
 
 // UserAgentFor returns the User-Agent the official Linux GUI client sends.
 func UserAgentFor(version string) string { return "ProtonVPN/" + version + " (Linux)" }
 
-// AppVersionResolver returns the newest Proton VPN Linux GUI release, as a
-// bare semantic version such as "4.19.0".
+// AppVersionResolver returns the newest python-proton-vpn-api-core release,
+// as a bare semantic version such as "7.0.0".
 type AppVersionResolver func(ctx context.Context) (version string, err error)
 
 // appVersionUpgradeCooldown bounds how often a 5003 can trigger a lookup, so
@@ -94,18 +97,23 @@ func (c *Client) upgradeAppVersion(ctx context.Context, rejected string) bool {
 	return true
 }
 
-// gtkTagPattern matches stable release tags of ProtonVPN/proton-vpn-gtk-app.
-var gtkTagPattern = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
+// appVersionRepo is the GitHub repository whose release number the Linux
+// client sends in x-pm-appversion.
+const appVersionRepo = "ProtonVPN/python-proton-vpn-api-core"
 
-// GitHubAppVersionResolver looks up the newest stable tag of the official
-// Proton VPN Linux GTK app on GitHub. It is only consulted after Proton
-// answers 5003, so the unauthenticated GitHub rate limit is not a concern.
+// releaseTagPattern matches stable release tags (vX.Y.Z).
+var releaseTagPattern = regexp.MustCompile(`^v(\d+)\.(\d+)\.(\d+)$`)
+
+// GitHubAppVersionResolver looks up the newest stable tag of
+// python-proton-vpn-api-core on GitHub, the version the official Linux app
+// sends. It is only consulted after Proton answers 5003, so the
+// unauthenticated GitHub rate limit is not a concern.
 func GitHubAppVersionResolver(httpClient *http.Client) AppVersionResolver {
 	if httpClient == nil {
 		httpClient = &http.Client{Timeout: 15 * time.Second}
 	}
 	return func(ctx context.Context) (string, error) {
-		const url = "https://api.github.com/repos/ProtonVPN/proton-vpn-gtk-app/tags?per_page=100"
+		const url = "https://api.github.com/repos/" + appVersionRepo + "/tags?per_page=100"
 		request, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 		if err != nil {
 			return "", err
@@ -113,18 +121,18 @@ func GitHubAppVersionResolver(httpClient *http.Client) AppVersionResolver {
 		request.Header.Set("Accept", "application/vnd.github+json")
 		response, err := httpClient.Do(request)
 		if err != nil {
-			return "", fmt.Errorf("fetching proton-vpn-gtk-app tags: %w", err)
+			return "", fmt.Errorf("fetching %s tags: %w", appVersionRepo, err)
 		}
 		defer response.Body.Close()
 		if response.StatusCode != http.StatusOK {
 			snippet, _ := io.ReadAll(io.LimitReader(response.Body, 512))
-			return "", fmt.Errorf("fetching proton-vpn-gtk-app tags: HTTP %d: %s", response.StatusCode, snippet)
+			return "", fmt.Errorf("fetching %s tags: HTTP %d: %s", appVersionRepo, response.StatusCode, snippet)
 		}
 		var tags []struct {
 			Name string `json:"name"`
 		}
 		if err := json.NewDecoder(io.LimitReader(response.Body, 4<<20)).Decode(&tags); err != nil {
-			return "", fmt.Errorf("decoding proton-vpn-gtk-app tags: %w", err)
+			return "", fmt.Errorf("decoding %s tags: %w", appVersionRepo, err)
 		}
 		names := make([]string, len(tags))
 		for i, tag := range tags {
@@ -132,7 +140,7 @@ func GitHubAppVersionResolver(httpClient *http.Client) AppVersionResolver {
 		}
 		version, ok := newestStableTag(names)
 		if !ok {
-			return "", fmt.Errorf("no stable release tag among %d proton-vpn-gtk-app tags", len(tags))
+			return "", fmt.Errorf("no stable release tag among %d %s tags", len(tags), appVersionRepo)
 		}
 		return version, nil
 	}
@@ -143,7 +151,7 @@ func GitHubAppVersionResolver(httpClient *http.Client) AppVersionResolver {
 func newestStableTag(tags []string) (version string, ok bool) {
 	var best [3]int
 	for _, tag := range tags {
-		match := gtkTagPattern.FindStringSubmatch(tag)
+		match := releaseTagPattern.FindStringSubmatch(tag)
 		if match == nil {
 			continue
 		}

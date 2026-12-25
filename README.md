@@ -994,8 +994,8 @@ secrets. Configuration is validated at startup and **all** problems are reported
 | `PROTON_REFRESH_INTERVAL` | `12h` | Full server-list refresh (min `15m`) |
 | `PROTON_LOAD_REFRESH_INTERVAL` | `15m` | Utilisation-only refresh (min `1m`) |
 | `PROTON_API_URL` | `https://vpn-api.proton.me` | API base URL |
-| `PROTON_APP_VERSION` | `linux-vpn-gui@4.19.0` | `x-pm-appversion` header. Proton rejects old versions (and all `linux-vpn-cli@` ones) with code 5003; when that happens the tool looks up the newest [Proton VPN Linux app](https://github.com/ProtonVPN/proton-vpn-gtk-app) release and switches to it automatically |
-| `PROTON_USER_AGENT` | `ProtonVPN/4.19.0 (Linux)` | `User-Agent` sent to Proton |
+| `PROTON_APP_VERSION` | `linux-vpn-gui@7.0.0` | `x-pm-appversion` header. The number is the version of [python-proton-vpn-api-core](https://github.com/ProtonVPN/python-proton-vpn-api-core), which is what the official Linux app sends, not the GTK app's own release number. Proton rejects old versions (and all `linux-vpn-cli@` ones) with code 5003; when that happens the tool looks up the newest python-proton-vpn-api-core release and switches to it automatically |
+| `PROTON_USER_AGENT` | `ProtonVPN/7.0.0 (Linux)` | `User-Agent` sent to Proton |
 | `PROTON_REQUEST_TIMEOUT` | `30s` | Per-request timeout |
 | `PROTON_CACHE_MAX_AGE` | `72h` | How old the cached list may be before it is reported as stale. It is still used past this — a stale list beats none. `0` disables the warning |
 
