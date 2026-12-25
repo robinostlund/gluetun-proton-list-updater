@@ -55,8 +55,14 @@ jobs:
         run: go build ./...
 
   integration:
-    name: Integration (real Gluetun)
+    name: Integration (Gluetun ${{ matrix.gluetun }})
     runs-on: ubuntu-latest
+    strategy:
+      # The two fail for different reasons: the oldest supported release because of
+      # a change here, latest possibly because of a change in Gluetun.
+      fail-fast: false
+      matrix:
+        gluetun: [v3.41.3, latest]
     steps:
       - uses: actions/checkout@v7
 
@@ -69,7 +75,7 @@ jobs:
       # only confirm that the code matches our understanding of the API; this
       # confirms the understanding.
       - name: Run integration tests
-        run: make integration
+        run: make integration GLUETUN_VERSION=${{ matrix.gluetun }}
 
       - name: Gluetun container logs on failure
         if: failure()

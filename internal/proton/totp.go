@@ -67,8 +67,20 @@ func NewManualCodeProvider(timeout time.Duration) *ManualCodeProvider {
 	}
 }
 
+type withoutPromptKey struct{}
+
+// WithoutPrompt marks requests that must not wait for a human. A login that needs a
+// code from a ManualCodeProvider then fails with ErrTOTPRequired at once, so the
+// caller can run Client.Login somewhere that waiting does no harm.
+func WithoutPrompt(ctx context.Context) context.Context {
+	return context.WithValue(ctx, withoutPromptKey{}, true)
+}
+
 // Code implements CodeProvider.
 func (p *ManualCodeProvider) Code(ctx context.Context) (code string, err error) {
+	if ctx.Value(withoutPromptKey{}) != nil {
+		return "", ErrTOTPRequired
+	}
 	p.setWaiting(true)
 	defer p.setWaiting(false)
 

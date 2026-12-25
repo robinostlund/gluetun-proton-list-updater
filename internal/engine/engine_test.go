@@ -236,12 +236,8 @@ func (f *fakeGluetun) handler() http.Handler {
 	return mux
 }
 
-// protonServer serves a logicals response describing three Swedish servers with
-// different loads.
-func protonServer(t *testing.T, failing bool) *httptest.Server {
-	t.Helper()
-
-	body := `{"Code":1000,"LogicalServers":[
+// logicalsBody is the server list the fake Proton APIs serve.
+const logicalsBody = `{"Code":1000,"LogicalServers":[
 	  {"ID":"l1","Name":"SE#1","ExitCountry":"SE","City":"Stockholm","Load":80,"Score":2.0,"Status":1,"Tier":2,"Features":4,
 	   "Servers":[{"ID":"p1","EntryIP":"10.1.0.1","ExitIP":"81.0.0.1","Domain":"se-01.protonvpn.net","Status":1,"X25519PublicKey":"k1"}]},
 	  {"ID":"l2","Name":"SE#2","ExitCountry":"SE","City":"Stockholm","Load":5,"Score":1.0,"Status":1,"Tier":2,"Features":4,
@@ -250,6 +246,11 @@ func protonServer(t *testing.T, failing bool) *httptest.Server {
 	   "Servers":[{"ID":"p3","EntryIP":"10.1.0.3","ExitIP":"81.0.0.3","Domain":"no-01.protonvpn.net","Status":1,"X25519PublicKey":"k3"}]}
 	]}`
 
+// protonServer serves a logicals response describing three Swedish servers with
+// different loads.
+func protonServer(t *testing.T, failing bool) *httptest.Server {
+	t.Helper()
+
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if failing {
 			http.Error(w, `{"Code":503,"Error":"Unavailable"}`, http.StatusServiceUnavailable)
@@ -257,7 +258,7 @@ func protonServer(t *testing.T, failing bool) *httptest.Server {
 		}
 		switch r.URL.Path {
 		case "/vpn/v1/logicals":
-			_, _ = io.WriteString(w, body)
+			_, _ = io.WriteString(w, logicalsBody)
 		case "/vpn/v2":
 			// Tier 2 (Plus), matching the tier of the fake server list.
 			_, _ = io.WriteString(w, `{"Code":1000,"VPN":{"Status":1,"PlanName":"vpn2022",`+
@@ -646,7 +647,7 @@ func TestEngineFlagsGluetunRestartWhenEveryHostnameIsRejected(t *testing.T) {
 	}
 }
 
-// RECONNECT_MODE=status must issue a stop followed by a start, which is the
+// SWITCHING_MODE=status must issue a stop followed by a start, which is the
 // fallback for a Gluetun whose control server does not allow PUT /v1/vpn/settings.
 func TestEngineReconnectStatusModeStopsThenStarts(t *testing.T) {
 	harness := newHarness(t, false, func(cfg *config.Config) {

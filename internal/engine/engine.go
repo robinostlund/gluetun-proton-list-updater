@@ -48,6 +48,11 @@ type Engine struct {
 	gluetun *gluetunapi.Client
 	prober  *latency.Prober
 	manual  *proton.ManualCodeProvider // nil when a TOTP secret is configured
+	// loginResult receives the outcome of a login that waits for a two-factor code,
+	// and loginPending is true while one is running. Only the run loop uses the flag.
+	// While it is set nothing else may talk to Proton: it would queue behind the login.
+	loginResult  chan error
+	loginPending bool
 
 	state    *stateStore
 	logicals *logicalsCache
@@ -240,6 +245,7 @@ func New(opts Options) (engine *Engine, err error) {
 		logicals:    newLogicalsCache(opts.Config.StateDir),
 		loads:       newLoadsCache(opts.Config.StateDir),
 		commands:    make(chan command, 16),
+		loginResult: make(chan error, 1),
 		subscribers: newSubscriberSet(),
 		startedAt:   time.Now(),
 		vpnType:     opts.Config.Filter.VPNType,
@@ -274,8 +280,8 @@ func New(opts Options) (engine *Engine, err error) {
 	engine.accountTier = engine.state.snapshot().AccountTier
 
 	if engine.manual != nil {
-		// The login blocks the run loop while it waits, so nothing else would
-		// publish that a code is needed until it was too late to submit one.
+		// The login waits outside the run loop, so it reports for itself when a
+		// code is needed.
 		engine.manual.OnWaiting(func(waiting bool) {
 			engine.mutateSnapshot(func(snapshot *Snapshot) { snapshot.Proton.NeedsTOTP = waiting })
 		})
@@ -403,6 +409,9 @@ func (e *Engine) Run(ctx context.Context) (err error) {
 
 		case <-flushTicker.C():
 			e.flushState("scheduled")
+
+		case err := <-e.loginResult:
+			e.finishLogin(ctx, err)
 
 		case cmd := <-e.commands:
 			e.handleCommand(ctx, cmd)

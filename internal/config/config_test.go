@@ -678,7 +678,9 @@ func TestNoDocumentedVariableNameIsUnknown(t *testing.T) {
 	// A name is only a claim about this tool's configuration when it looks like one:
 	// upper snake case with a prefix this tool uses.
 	prefixes := []string{"FILTER_", "SWITCH", "SCOR", "GLUETUN_", "PROTON_", "LATENCY_",
-		"QBITTORRENT_", "DASHBOARD_", "LOG_", "STATE_", "SERVERS_"}
+		"QBITTORRENT_", "DASHBOARD_", "LOG_", "STATE_", "SERVERS_",
+		// Prefixes from before a rename, so that no document keeps the old names.
+		"RECONNECT_", "AUTO_"}
 	// The integration harness has its own variables, which configure the test rather
 	// than the tool.
 	exempt := []string{"GLUETUN_ITEST_"}
