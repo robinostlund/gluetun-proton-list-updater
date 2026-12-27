@@ -297,7 +297,7 @@ Four views, with the status strip and any warnings above all of them:
 | **Activity** | Switch history and the live log |
 | **Settings** | Every configuration variable as it resolved |
 
-Each has its own address (`/#services`), so it can be bookmarked and the back button works.
+Each has its own address (`/#/services`), so it can be bookmarked and the back button works.
 
 **Status strip.** One line at the top answering *"is everything working?"* without reading anything
 else:

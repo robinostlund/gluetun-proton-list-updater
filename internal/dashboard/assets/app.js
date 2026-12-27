@@ -325,7 +325,7 @@ function renderStatusStrip() {
 
   // Each chip links to the view that explains it.
   const chip = (label, value, level, detail, view = 'services') => chips.push(
-    `<a href="#${view}" class="chip chip-${level}"${detail ? ` title="${escapeHTML(detail)}"` : ''}>`
+    `<a href="#/${view}" class="chip chip-${level}"${detail ? ` title="${escapeHTML(detail)}"` : ''}>`
     + `<span class="chip-label">${escapeHTML(label)}</span><b>${escapeHTML(value)}</b></a>`);
 
   // The tunnel first: nothing else matters if it is down.
@@ -411,7 +411,7 @@ function renderStatusStrip() {
         + `<span class="chip-sep">·</span>`
         + `<b class="rate-up">${escapeHTML(rate(up))} up</b>`
       : '<b>idle</b>';
-    chips.push(`<a href="#services" class="chip chip-${level}" title="${escapeHTML(detail.join(' '))}">`
+    chips.push(`<a href="#/services" class="chip chip-${level}" title="${escapeHTML(detail.join(' '))}">`
       + `<span class="chip-label">Transfer</span>${value}</a>`);
   }
 
@@ -426,7 +426,24 @@ function renderStatusStrip() {
     chip('Switching', 'automatic', 'good', selection.explanation || '', 'servers');
   }
 
-  setHTML(el('status-strip'), chips.join(''));
+  // Updated in place. The rates change on almost every snapshot, and replacing the links
+  // would drop keyboard focus and swallow a click that was under way.
+  const strip = el('status-strip');
+  const next = document.createElement('template');
+  next.innerHTML = chips.join('');
+  const fresh = [...next.content.children];
+  if (strip.children.length !== fresh.length) {
+    strip.replaceChildren(...fresh);
+    return;
+  }
+  fresh.forEach((chipNode, index) => {
+    const shown = strip.children[index];
+    if (shown.outerHTML === chipNode.outerHTML) return;
+    shown.className = chipNode.className;
+    shown.title = chipNode.title;
+    shown.setAttribute('href', chipNode.getAttribute('href'));
+    shown.innerHTML = chipNode.innerHTML;
+  });
 }
 
 function renderAlerts() {
@@ -835,7 +852,7 @@ function renderProton() {
     : '–');
   text('proton-fetch', timeAgo(proton.last_fetch) + (proton.from_cache ? ' (from cache)' : ''));
   text('proton-loads', timeAgo(proton.last_load_refresh));
-  text('proton-next', snapshot.next_runs.server_list || '–');
+  text('proton-next', (snapshot.next_runs || {}).server_list || '–');
   text('candidate-count', String(snapshot.candidates_total));
   text('proton-error', proton.last_fetch_error || proton.last_load_error || '');
 }
@@ -974,7 +991,7 @@ function renderLatency() {
   text('latency-worst', nanos(latency.worst_ns));
   text('latency-last', latency.last_run && !latency.last_run.startsWith('0001-01-01')
     ? timeAgo(latency.last_run) : 'never');
-  text('latency-next', snapshot.next_runs.latency || '–');
+  text('latency-next', (snapshot.next_runs || {}).latency || '–');
 
   // Coverage tells the operator whether the probe budget is large enough.
   const total = snapshot.candidates_total || 0;
@@ -1327,7 +1344,7 @@ function toggleCollapse(button) {
 // showView shows the view named by the address, falling back to the first.
 function showView() {
   const links = [...document.querySelectorAll('[data-view]')];
-  const wanted = location.hash.slice(1);
+  const wanted = location.hash.replace(/^#\/?/, '');
   const view = links.some((link) => link.dataset.view === wanted) ? wanted : 'servers';
   for (const link of links) {
     if (link.dataset.view === view) link.setAttribute('aria-current', 'page');

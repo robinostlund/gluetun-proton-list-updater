@@ -3159,7 +3159,7 @@ func TestEveryViewIsReachable(t *testing.T) {
 	}
 
 	want := []string{"servers", "services", "activity", "settings"}
-	if got := names(`<a href="#([a-z]+)" data-view="[a-z]+"`, page); !slices.Equal(got, want) {
+	if got := names(`<a href="#/([a-z]+)" data-view="[a-z]+"`, page); !slices.Equal(got, want) {
 		t.Errorf("links = %v, want %v", got, want)
 	}
 	if got := names(`data-view="([a-z]+)"`, page); !slices.Equal(got, want) {
@@ -3171,7 +3171,7 @@ func TestEveryViewIsReachable(t *testing.T) {
 	if got := names(`data-panel="([a-z]+)" hidden`, page); !slices.Equal(got, want[1:]) {
 		t.Errorf("initially hidden views = %v, want %v", got, want[1:])
 	}
-	for _, target := range names(`href="#([a-z]+)"`, script) {
+	for _, target := range names(`href="#/([a-z]+)"`, script) {
 		if !slices.Contains(want, target) {
 			t.Errorf("a chip links to %q, which is not a view", target)
 		}

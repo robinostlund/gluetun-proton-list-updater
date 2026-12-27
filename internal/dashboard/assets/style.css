@@ -275,7 +275,8 @@ a.chip:hover { background: var(--bg-inset); }
 
 /* The three figures a server is judged on, large enough to compare across the columns. */
 .kv.metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0 14px; }
-.kv.metrics dd { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+/* Wraps, because "not probed" is wider than a third of a column at this size. */
+.kv.metrics dd { font-size: 20px; line-height: 1.25; font-weight: 650; font-variant-numeric: tabular-nums; white-space: normal; }
 /* The load bar goes under its number rather than after it. */
 .kv.metrics .bar { display: block; width: 100%; margin: 6px 0 0; }
 

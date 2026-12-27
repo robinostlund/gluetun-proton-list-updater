@@ -26,12 +26,13 @@
       <span id="version" class="pill"></span>
     </div>
     <!-- Plain links to a fragment, so a view can be bookmarked, opened in a new tab and
-         stepped through with the back button. -->
+         stepped through with the back button. The slash keeps a view's address from also
+         being an element's id, which the browser would scroll to. -->
     <nav class="views" aria-label="Views">
-      <a href="#servers" data-view="servers" aria-current="page">Servers</a>
-      <a href="#services" data-view="services">Services</a>
-      <a href="#activity" data-view="activity">Activity</a>
-      <a href="#settings" data-view="settings">Settings</a>
+      <a href="#/servers" data-view="servers" aria-current="page">Servers</a>
+      <a href="#/services" data-view="services">Services</a>
+      <a href="#/activity" data-view="activity">Activity</a>
+      <a href="#/settings" data-view="settings">Settings</a>
     </nav>
   </header>
 
