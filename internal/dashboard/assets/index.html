@@ -25,16 +25,23 @@
       <span id="stream-state" class="pill" title="Live update stream">connecting…</span>
       <span id="version" class="pill"></span>
     </div>
+    <!-- Plain links to a fragment, so a view can be bookmarked, opened in a new tab and
+         stepped through with the back button. -->
+    <nav class="views" aria-label="Views">
+      <a href="#servers" data-view="servers" aria-current="page">Servers</a>
+      <a href="#services" data-view="services">Services</a>
+      <a href="#activity" data-view="activity">Activity</a>
+      <a href="#settings" data-view="settings">Settings</a>
+    </nav>
   </header>
 
   <main>
+    <!-- Above the views rather than in one of them: a problem has to be seen whichever view
+         is open. -->
     <div id="alerts" class="alerts"></div>
 
-    <section class="cards">
-      <!-- Three columns: the current server, the candidate that would replace it, and
-           the decision between them. Current and best carry identical row labels so the
-           two read across, and the decision sits beside rather than below them - it is
-           the conclusion drawn from the other two, not a footnote. -->
+    <!-- What you came to do: where the tunnel is, where it could be, and the full list. -->
+    <div class="view" data-panel="servers">
       <article class="card card-current">
         <h2>Server selection</h2>
         <div class="selection">
@@ -44,10 +51,12 @@
             <div id="current-where" class="compare-sub"></div>
             <div id="current-host" class="hostname"></div>
             <div id="current-tags" class="tags card-tags"></div>
-            <dl class="kv one">
+            <dl class="kv metrics">
               <div><dt>Load</dt><dd id="current-load">–</dd></div>
               <div><dt>Latency</dt><dd id="current-rtt">–</dd></div>
               <div><dt>Score</dt><dd id="current-score">–</dd></div>
+            </dl>
+            <dl class="kv one">
               <div><dt>Rank</dt><dd id="current-rank">–</dd></div>
               <div><dt>Identified by</dt><dd id="current-source">–</dd></div>
               <div><dt>On this server</dt><dd id="current-since">–</dd></div>
@@ -63,10 +72,12 @@
             <div id="best-where" class="compare-sub"></div>
             <div id="best-host" class="hostname"></div>
             <div id="best-tags" class="tags card-tags"></div>
-            <dl class="kv one">
+            <dl class="kv metrics">
               <div><dt>Load</dt><dd id="best-load">–</dd></div>
               <div><dt>Latency</dt><dd id="best-rtt">–</dd></div>
               <div><dt>Score</dt><dd id="best-score">–</dd></div>
+            </dl>
+            <dl class="kv one">
               <div><dt>Rank</dt><dd id="best-rank">–</dd></div>
               <div><dt>Transferred via this server</dt><dd id="best-transferred">–</dd></div>
             </dl>
@@ -74,8 +85,10 @@
 
           <div class="selection-column">
             <h3 class="card-section">Decision</h3>
-            <dl class="kv one">
+            <dl class="kv verdict">
               <div><dt>Outcome</dt><dd id="best-decision" class="prose">–</dd></div>
+            </dl>
+            <dl class="kv one">
               <div><dt>Improvement</dt><dd id="improvement">–</dd></div>
               <div><dt>Min improvement</dt><dd id="best-min-improvement">–</dd></div>
               <div><dt>Auto switch</dt><dd id="best-auto">–</dd></div>
@@ -103,6 +116,40 @@
         </div>
       </article>
 
+    <section class="panel">
+      <div class="panel-head">
+        <h2>Candidates <span id="candidates-shown" class="muted"></span>
+          <span id="candidates-freshness" class="freshness"></span></h2>
+        <div class="panel-actions">
+          <input type="search" id="filter" aria-label="Filter candidates" placeholder="Filter by server, country or city…" autocomplete="off">
+          <button id="toggle-candidates" class="small" data-collapse="candidates-body">Hide</button>
+        </div>
+      </div>
+      <div id="candidates-body" class="table-scroll">
+        <table id="candidates">
+          <thead>
+            <tr>
+              <th class="num" data-sort="rank" tabindex="0">#</th>
+              <th data-sort="server_name" tabindex="0">Server</th>
+              <th data-sort="country" tabindex="0">Country</th>
+              <th data-sort="city" tabindex="0">City</th>
+              <th class="num" data-sort="load" tabindex="0">Load</th>
+              <th class="num" data-sort="rtt_ms" tabindex="0">Latency</th>
+              <th class="num" data-sort="score" tabindex="0">Score</th>
+              <th class="num" data-sort="transferred" tabindex="0">Transferred</th>
+              <th>Features</th>
+              <th class="right">Action</th>
+            </tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+    </div>
+
+    <!-- The three things this tool talks to, side by side. -->
+    <div class="view" data-panel="services" hidden>
+    <section class="cards">
       <!-- Everything about Gluetun, including what its own control server reports. Those
            were separate before and repeated a dozen values under different names. -->
       <article class="card">
@@ -213,7 +260,7 @@
         <div class="band">
           <h3 class="card-section">Why is a server missing?</h3>
           <form id="explain-form">
-            <input type="search" id="explain-query" placeholder="Why is SE#444 missing?" autocomplete="off">
+            <input type="search" id="explain-query" aria-label="Server to look up" placeholder="Why is SE#444 missing?" autocomplete="off">
             <button type="submit" class="small">Explain</button>
           </form>
           <div id="explain-result"></div>
@@ -286,37 +333,9 @@
         <p id="transfer-error" class="card-note error"></p>
       </article>
     </section>
+    </div>
 
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Candidates <span id="candidates-shown" class="muted"></span>
-          <span id="candidates-freshness" class="freshness"></span></h2>
-        <div class="panel-actions">
-          <input type="search" id="filter" placeholder="Filter by server, country or city…" autocomplete="off">
-          <button id="toggle-candidates" class="small" data-collapse="candidates-body">Hide</button>
-        </div>
-      </div>
-      <div id="candidates-body" class="table-scroll">
-        <table id="candidates">
-          <thead>
-            <tr>
-              <th class="num">#</th>
-              <th>Server</th>
-              <th>Country</th>
-              <th>City</th>
-              <th class="num">Load</th>
-              <th class="num">Latency</th>
-              <th class="num">Score</th>
-              <th class="num">Transferred</th>
-              <th>Features</th>
-              <th class="right">Action</th>
-            </tr>
-          </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </section>
-
+    <div class="view" data-panel="activity" hidden>
     <section class="panel">
       <div class="panel-head">
         <h2>Switch history</h2>
@@ -339,13 +358,16 @@
       </div>
       <ol id="logs" class="logs"></ol>
     </section>
+    </div>
 
+    <div class="view" data-panel="settings" hidden>
     <section class="panel">
       <div class="panel-head">
         <h2>Updater settings <span class="muted">how this container is configured</span></h2>
       </div>
       <div id="settings" class="settings"></div>
     </section>
+    </div>
   </main>
 
   <!-- Detail for one candidate. A native <dialog> so Escape, focus trapping and the
@@ -431,7 +453,7 @@
     </div>
   </dialog>
 
-  <div id="toast" class="toast" hidden></div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   <script src="app.js"></script>
 </body>
 </html>

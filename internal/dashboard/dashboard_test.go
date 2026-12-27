@@ -1156,7 +1156,7 @@ func TestTheCardsAreConsolidatedAndConsistent(t *testing.T) {
 	for _, match := range regexp.MustCompile(`<h2>([^<]*)</h2>`).FindAllSubmatch(cards, -1) {
 		titles = append(titles, string(match[1]))
 	}
-	want := []string{"Server selection", "Gluetun", "ProtonVPN", "qBittorrent"}
+	want := []string{"Gluetun", "ProtonVPN", "qBittorrent"}
 	if strings.Join(titles, "|") != strings.Join(want, "|") {
 		t.Errorf("cards = %v, want %v", titles, want)
 	}
@@ -1237,7 +1237,7 @@ func TestSelectionIsThreeColumns(t *testing.T) {
 		}
 	}
 	// The forwarded port is a property of the server in use, so it belongs there.
-	current := regexp.MustCompile(`(?s)<h3 class="card-section">Current</h3>.*?</dl>`).Find(card)
+	current := regexp.MustCompile(`(?s)<h3 class="card-section">Current</h3>.*?</dl>\s*</div>`).Find(card)
 	if current == nil {
 		t.Fatal("could not find the current column")
 	}
@@ -1365,7 +1365,7 @@ func TestTheImprovementVerdictAppearsOnlyOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	best := regexp.MustCompile(`(?s)<h3 class="card-section">Best candidate</h3>.*?</dl>`).Find(page)
+	best := regexp.MustCompile(`(?s)<h3 class="card-section">Best candidate</h3>.*?</dl>\s*</div>`).Find(page)
 	if best == nil {
 		t.Fatal("could not find the best-candidate column")
 	}
@@ -1694,13 +1694,17 @@ func TestThePageIsOrderedDoThenRead(t *testing.T) {
 	order := []string{
 		`id="status-strip"`,
 		`id="alerts"`,
+		`data-panel="servers"`,
 		`<h2>Server selection</h2>`,
+		`id="candidates-body"`,
+		`data-panel="services"`,
 		`<h2>Gluetun</h2>`,
 		`<h2>ProtonVPN</h2>`,
 		`<h2>qBittorrent</h2>`,
-		`id="candidates-body"`,
+		`data-panel="activity"`,
 		`<h2>Switch history</h2>`,
 		`<h2>Recent activity</h2>`,
+		`data-panel="settings"`,
 		`Updater settings`,
 	}
 	previous := -1
@@ -3130,6 +3134,97 @@ func TestDashboardSetsSecurityHeaders(t *testing.T) {
 	for _, header := range []string{"Content-Security-Policy", "X-Frame-Options", "X-Content-Type-Options"} {
 		if response.Header.Get(header) == "" {
 			t.Errorf("%s not set", header)
+		}
+	}
+}
+
+// Every view has a link and every link a view, and a link anywhere else on the page - the
+// status chips - leads to one that exists. Only the first is visible before the script runs.
+func TestEveryViewIsReachable(t *testing.T) {
+	t.Parallel()
+
+	page, err := assetsFS.ReadFile("assets/index.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	script, err := assetsFS.ReadFile("assets/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := func(pattern string, source []byte) (found []string) {
+		for _, match := range regexp.MustCompile(pattern).FindAllSubmatch(source, -1) {
+			found = append(found, string(match[1]))
+		}
+		return found
+	}
+
+	want := []string{"servers", "services", "activity", "settings"}
+	if got := names(`<a href="#([a-z]+)" data-view="[a-z]+"`, page); !slices.Equal(got, want) {
+		t.Errorf("links = %v, want %v", got, want)
+	}
+	if got := names(`data-view="([a-z]+)"`, page); !slices.Equal(got, want) {
+		t.Errorf("link targets = %v, want %v", got, want)
+	}
+	if got := names(`data-panel="([a-z]+)"`, page); !slices.Equal(got, want) {
+		t.Errorf("views = %v, want %v", got, want)
+	}
+	if got := names(`data-panel="([a-z]+)" hidden`, page); !slices.Equal(got, want[1:]) {
+		t.Errorf("initially hidden views = %v, want %v", got, want[1:])
+	}
+	for _, target := range names(`href="#([a-z]+)"`, script) {
+		if !slices.Contains(want, target) {
+			t.Errorf("a chip links to %q, which is not a view", target)
+		}
+	}
+	// A problem has to be visible whichever view is open.
+	if bytes.Index(page, []byte(`id="alerts"`)) > bytes.Index(page, []byte(`data-panel=`)) {
+		t.Error("the alerts are inside a view, so they are hidden in the others")
+	}
+}
+
+// A stray fragment left by an earlier edit made browsers discard the rule after it. Braces
+// still balanced overall in some of those cases, so what is checked is that no declaration
+// sits outside a rule.
+func TestTheStylesheetHasNoDeclarationsOutsideARule(t *testing.T) {
+	t.Parallel()
+
+	styles, err := assetsFS.ReadFile("assets/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	styles = regexp.MustCompile(`(?s)/\*.*?\*/`).ReplaceAll(styles, nil)
+	depth := 0
+	for number, line := range strings.Split(string(styles), "\n") {
+		if depth == 0 && strings.Contains(line, ";") && !strings.Contains(line, "{") {
+			t.Errorf("declaration outside a rule (line %d without comments): %q", number+1, line)
+		}
+		depth += strings.Count(line, "{") - strings.Count(line, "}")
+		if depth < 0 {
+			t.Fatalf("unmatched closing brace: %q", line)
+		}
+	}
+	if depth != 0 {
+		t.Errorf("%d rules are never closed", depth)
+	}
+}
+
+// The redraw must not discard what somebody is doing: content is only replaced when it
+// changed, and a two-factor code being typed is carried over.
+func TestARedrawKeepsWhatTheOperatorIsDoing(t *testing.T) {
+	t.Parallel()
+
+	script, err := assetsFS.ReadFile("assets/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, fragment := range []string{
+		"if (written.get(node) === markup) return false;",
+		"setHTML(el('alerts')",
+		"el('totp-code').value = typed;",
+		"setHTML(body, markup)",
+	} {
+		if !bytes.Contains(script, []byte(fragment)) {
+			t.Errorf("app.js does not contain %q", fragment)
 		}
 	}
 }

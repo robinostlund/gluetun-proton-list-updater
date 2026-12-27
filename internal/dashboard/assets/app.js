@@ -21,8 +21,25 @@ const text = (id, value) => {
   }
 };
 
+// setHTML replaces an element's content only when it would actually change.
+//
+// A snapshot arrives every few seconds and most of it is the same as the last one. Writing
+// it out regardless rebuilt every row each time, which closed the tooltip being read,
+// dropped a text selection and threw keyboard focus back to the top of the page. Returns
+// whether anything was written, for callers that attach listeners to the new content.
+const written = new WeakMap();
+function setHTML(node, markup) {
+  if (written.get(node) === markup) return false;
+  written.set(node, markup);
+  node.innerHTML = markup;
+  return true;
+}
+
 let snapshot = null;
 let filterTerm = '';
+// The candidate column sorted on. "rank" is the engine's own order, and the default.
+let sortKey = 'rank';
+let sortDescending = false;
 
 /* ---------- formatting helpers ---------- */
 
@@ -278,8 +295,19 @@ function render() {
   renderHistory();
   renderSettings();
   renderStats();
+  renderTitle();
 
   el('auto-switch').checked = Boolean(snapshot.selection.auto_switch);
+}
+
+// The tab title answers "where am I?" without switching to the tab.
+function renderTitle() {
+  const { gluetun, selection } = snapshot;
+  const current = selection.current;
+  let state = current ? `${current.server_name} · ${current.load}%` : 'no server';
+  if (!gluetun.reachable) state = 'Gluetun unreachable';
+  else if (gluetun.status !== 'running') state = `tunnel ${gluetun.status || 'unknown'}`;
+  document.title = `${state} – Gluetun · ProtonVPN`;
 }
 
 // One line for "is everything working?".
@@ -295,9 +323,10 @@ function renderStatusStrip() {
   const selection = snapshot.selection;
   const chips = [];
 
-  const chip = (label, value, level, detail) => chips.push(
-    `<span class="chip chip-${level}"${detail ? ` title="${escapeHTML(detail)}"` : ''}>`
-    + `<span class="chip-label">${escapeHTML(label)}</span><b>${escapeHTML(value)}</b></span>`);
+  // Each chip links to the view that explains it.
+  const chip = (label, value, level, detail, view = 'services') => chips.push(
+    `<a href="#${view}" class="chip chip-${level}"${detail ? ` title="${escapeHTML(detail)}"` : ''}>`
+    + `<span class="chip-label">${escapeHTML(label)}</span><b>${escapeHTML(value)}</b></a>`);
 
   // The tunnel first: nothing else matters if it is down.
   if (!gluetun.reachable) {
@@ -382,22 +411,22 @@ function renderStatusStrip() {
         + `<span class="chip-sep">·</span>`
         + `<b class="rate-up">${escapeHTML(rate(up))} up</b>`
       : '<b>idle</b>';
-    chips.push(`<span class="chip chip-${level}" title="${escapeHTML(detail.join(' '))}">`
-      + `<span class="chip-label">Transfer</span>${value}</span>`);
+    chips.push(`<a href="#services" class="chip chip-${level}" title="${escapeHTML(detail.join(' '))}">`
+      + `<span class="chip-label">Transfer</span>${value}</a>`);
   }
 
   // What the engine will actually do, which is the question behind all of the above.
   if (transfer.busy) {
     chip('Switching', 'on hold', 'warn',
       `A transfer is in progress${transfer.deferred_for ? ` (${transfer.deferred_for})` : ''}, `
-      + 'so automatic switching is deferred.');
+      + 'so automatic switching is deferred.', 'servers');
   } else if (!selection.auto_switch) {
-    chip('Switching', 'manual only', 'warn', 'Automatic switching is turned off.');
+    chip('Switching', 'manual only', 'warn', 'Automatic switching is turned off.', 'servers');
   } else {
-    chip('Switching', 'automatic', 'good', selection.explanation || '');
+    chip('Switching', 'automatic', 'good', selection.explanation || '', 'servers');
   }
 
-  el('status-strip').innerHTML = chips.join('');
+  setHTML(el('status-strip'), chips.join(''));
 }
 
 function renderAlerts() {
@@ -489,9 +518,17 @@ function renderAlerts() {
     </div></div>`);
   }
 
-  el('alerts').innerHTML = alerts.join('');
+  // A code being typed has to survive the redraw: these alerts contain ages ("fetched 3m
+  // ago") that change under it, and a code is only valid for thirty seconds.
+  const typing = el('totp-code');
+  const typed = typing ? typing.value : '';
+  const focused = Boolean(typing) && document.activeElement === typing;
+  if (!setHTML(el('alerts'), alerts.join(''))) return;
   const form = el('totp-form');
-  if (form) form.addEventListener('submit', submitTOTP);
+  if (!form) return;
+  form.addEventListener('submit', submitTOTP);
+  el('totp-code').value = typed;
+  if (focused) el('totp-code').focus();
 }
 
 function renderCurrent() {
@@ -945,13 +982,52 @@ function renderLatency() {
   text('latency-coverage', total ? `${covered} of ${total} candidates` : '–');
 }
 
+// sortCandidates orders the rows by the chosen column.
+//
+// Servers that cannot be used stay last, and so does a value that was never measured: "not
+// probed" is not a latency of zero, and must not win a sort for the lowest.
+function sortCandidates(rows) {
+  if (sortKey === 'rank' && !sortDescending) return rows;
+  const value = (candidate) => {
+    if (sortKey === 'rtt_ms') return candidate.rtt_known ? candidate.rtt_ms : null;
+    if (sortKey === 'transferred') {
+      const stats = candidate.stats || {};
+      return stats.transfer_known ? (stats.downloaded || 0) + (stats.uploaded || 0) : null;
+    }
+    return candidate[sortKey] || (typeof candidate[sortKey] === 'number' ? 0 : null);
+  };
+  const direction = sortDescending ? -1 : 1;
+  return [...rows].sort((a, b) => {
+    if (Boolean(a.blocked) !== Boolean(b.blocked)) return a.blocked ? 1 : -1;
+    const [x, y] = [value(a), value(b)];
+    if (x === null || y === null) return (x === null) - (y === null);
+    return direction * (typeof x === 'string'
+      ? x.localeCompare(y, undefined, { numeric: true }) : x - y);
+  });
+}
+
+function sortBy(key) {
+  // Transferred is the one column where the interesting end is the large one.
+  sortDescending = key === sortKey ? !sortDescending : key === 'transferred';
+  sortKey = key;
+  if (snapshot) renderCandidates();
+}
+
 function renderCandidates() {
   const term = filterTerm.toLowerCase();
-  const rows = snapshot.candidates.filter((candidate) => !term
+  const rows = sortCandidates((snapshot.candidates || []).filter((candidate) => !term
     || candidate.server_name.toLowerCase().includes(term)
     || candidate.country.toLowerCase().includes(term)
     || (candidate.city || '').toLowerCase().includes(term)
-    || candidate.hostname.toLowerCase().includes(term));
+    || candidate.hostname.toLowerCase().includes(term)));
+
+  for (const head of document.querySelectorAll('th[data-sort]')) {
+    if (head.dataset.sort === sortKey) {
+      head.setAttribute('aria-sort', sortDescending ? 'descending' : 'ascending');
+    } else {
+      head.removeAttribute('aria-sort');
+    }
+  }
 
   // Ranking is only as good as the load figures behind it, and nothing on the page
   // said how old those were. Overdue is measured against LOAD_REFRESH_INTERVAL, so it
@@ -980,7 +1056,7 @@ function renderCandidates() {
   text('candidates-shown', `showing ${selectable} of ${snapshot.candidates_total}`
     + (blockedShown ? ` · ${blockedShown} unusable` : ''));
 
-  el('candidates').tBodies[0].innerHTML = rows.map((candidate) => {
+  const markup = rows.map((candidate) => {
     const scoreTitle = candidate.rtt_known
       ? `load ${candidate.score_load} + latency ${candidate.score_latency} + proton ${candidate.score_proton}`
       : `load ${candidate.score_load} + assumed latency ${candidate.score_latency} (not probed yet) ` +
@@ -992,7 +1068,7 @@ function renderCandidates() {
     const blockedWhy = `Gluetun cannot use this server: it enforces ${blockedBy || 'a filter'}`;
 
     return `<tr class="${candidate.is_current ? 'is-current' : ''} ${candidate.blocked ? 'is-blocked' : ''}"
-      data-hostname="${escapeHTML(candidate.hostname)}"
+      data-hostname="${escapeHTML(candidate.hostname)}" tabindex="0"
       title="${escapeHTML(candidate.blocked ? blockedWhy : 'Click for details')}">
       <td class="num">${candidate.blocked ? '<span class="muted">–</span>' : candidate.rank}</td>
       <td><div>${escapeHTML(candidate.server_name)}</div><div class="hostname">${escapeHTML(candidate.hostname)}</div></td>
@@ -1013,7 +1089,21 @@ function renderCandidates() {
           ${candidate.blocked ? `title="${escapeHTML(blockedWhy)}"` : ''}>Use</button>
       </td>
     </tr>`;
-  }).join('');
+  }).join('') || `<tr><td colspan="10" class="muted">${term
+    ? 'No candidate matches that filter. "Why is a server missing?" under Services looks up any Proton server.'
+    : 'No candidates yet.'}</td></tr>`;
+
+  // Rows are rebuilt when a figure changes, so keyboard focus is put back on the server it
+  // was on rather than falling to the top of the page.
+  const body = el('candidates').tBodies[0];
+  const active = body.contains(document.activeElement) ? document.activeElement : null;
+  const hostname = active && active.closest('tr').dataset.hostname;
+  const onButton = Boolean(active) && active.tagName === 'BUTTON';
+  if (setHTML(body, markup) && hostname) {
+    const row = [...body.rows].find((entry) => entry.dataset.hostname === hostname);
+    const button = row && row.querySelector('button');
+    if (row) (onButton && !button.disabled ? button : row).focus({ preventScroll: true });
+  }
 }
 
 function renderHistory() {
@@ -1032,8 +1122,8 @@ function renderHistory() {
         ? `<span class="ok">ok</span>${record.public_ip ? ' · ' + escapeHTML(record.public_ip) : ''}`
         : `<span class="no">failed</span> ${escapeHTML(record.error || '')}`}</td>
     </tr>`);
-  el('history').tBodies[0].innerHTML = rows.join('')
-    || '<tr><td colspan="4" class="muted">No switches recorded yet.</td></tr>';
+  setHTML(el('history').tBodies[0], rows.join('')
+    || '<tr><td colspan="4" class="muted">No switches recorded yet.</td></tr>');
   el('clear-history').disabled = (snapshot.history || []).length === 0;
 }
 
@@ -1105,7 +1195,7 @@ function renderSettings() {
     html += `<div class="settings-group"><h3 class="card-section">${escapeHTML(label)}</h3>`
       + `<dl class="kv">${entries.map(row).join('')}</dl></div>`;
   }
-  el('settings').innerHTML = html;
+  setHTML(el('settings'), html);
 }
 
 function renderStats() {
@@ -1133,7 +1223,7 @@ function renderStats() {
 }
 
 function renderLogs(records) {
-  el('logs').innerHTML = records.map((record) => {
+  setHTML(el('logs'), records.map((record) => {
     const time = new Date(record.time).toLocaleTimeString();
     const level = (record.level || 'info').toLowerCase();
     const attrs = Object.entries(record.attrs || {})
@@ -1145,7 +1235,7 @@ function renderLogs(records) {
       <span class="level level-${escapeHTML(level)}">${escapeHTML(level)}</span>
       <span class="msg">${escapeHTML(record.message)}${attrs ? ' <span class="muted">' + escapeHTML(attrs) + '</span>' : ''}</span>
     </li>`;
-  }).join('') || '<li class="muted">No log records yet.</li>';
+  }).join('') || '<li class="muted">No log records yet.</li>');
 }
 
 /* ---------- actions ---------- */
@@ -1232,7 +1322,40 @@ function toggleCollapse(button) {
   applyCollapse(button);
 }
 
+/* ---------- views ---------- */
+
+// showView shows the view named by the address, falling back to the first.
+function showView() {
+  const links = [...document.querySelectorAll('[data-view]')];
+  const wanted = location.hash.slice(1);
+  const view = links.some((link) => link.dataset.view === wanted) ? wanted : 'servers';
+  for (const link of links) {
+    if (link.dataset.view === view) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  for (const panel of document.querySelectorAll('[data-panel]')) {
+    panel.hidden = panel.dataset.panel !== view;
+  }
+}
+
+window.addEventListener('hashchange', () => {
+  showView();
+  window.scrollTo(0, 0);
+});
+showView();
+
 /* ---------- wiring ---------- */
+
+// The keyboard equivalents of clicking a column heading and a candidate row. Only when the
+// heading or row itself has focus: Enter on a row's Use button is that button's own.
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Enter' && event.key !== ' ') return;
+  const { sort, hostname } = event.target.dataset || {};
+  if (!sort && !hostname) return;
+  event.preventDefault();
+  if (sort) sortBy(sort);
+  else openCandidateModal(hostname);
+});
 
 document.addEventListener('click', (event) => {
   // Starting or stopping one of Gluetun's loops. The destructive direction asks first:
@@ -1261,6 +1384,12 @@ document.addEventListener('click', (event) => {
     const hostname = use.dataset.switch;
     toast(`Switching to ${hostname}… this waits for the tunnel to come back up.`);
     runAction(use, '/api/switch', { hostname }, `Now on ${hostname}.`);
+    return;
+  }
+
+  const heading = event.target.closest('th[data-sort]');
+  if (heading) {
+    sortBy(heading.dataset.sort);
     return;
   }
 

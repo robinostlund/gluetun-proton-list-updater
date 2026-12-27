@@ -7,11 +7,12 @@
   --border: #2a2f3a;
   --text: #e7eaf0;
   --text-muted: #9aa3b2;
-  --accent: #7c5cff;
-  --accent-text: #ffffff;
+  --accent: #9d85ff;
+  /* Text on a --good fill. */
+  --on-good: #0f1115;
   --good: #38c172;
   --warn: #e0a336;
-  --bad: #e5484d;
+  --bad: #f0666a;
   --radius: 10px;
   --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
   color-scheme: dark;
@@ -26,8 +27,9 @@
     --text: #1a1d23;
     --text-muted: #5d6673;
     --accent: #5b3df5;
-    --good: #1a7f4b;
-    --warn: #996b0f;
+    --on-good: #ffffff;
+    --good: #177245;
+    --warn: #855c0a;
     --bad: #c62c31;
     color-scheme: light;
   }
@@ -159,12 +161,36 @@ main {
 .chip-warn b { color: var(--warn); }
 .chip-bad { border-color: color-mix(in srgb, var(--bad) 50%, var(--border)); }
 .chip-bad b { color: var(--bad); }
-  cursor: pointer;
-  list-style: none;
-  /* panel-head is space-between, which with the marker as the first item pushed the
-     title to the far right. The marker and the title belong together on the left. */
-  justify-content: flex-start;
-  gap: 8px;
+a.chip { color: inherit; text-decoration: none; }
+a.chip:hover { background: var(--bg-inset); }
+
+/* The views. A row of its own at the foot of the sticky bar, so any view is one click away
+   from anywhere on the page. */
+.views {
+  order: 4;
+  flex: 1 0 100%;
+  display: flex;
+  gap: 4px;
+  margin: 0 0 -12px;
+  overflow-x: auto;
+}
+.views a {
+  padding: 8px 14px;
+  color: var(--text-muted);
+  text-decoration: none;
+  font-weight: 550;
+  border-bottom: 2px solid transparent;
+}
+.views a:hover { color: var(--text); }
+.views a[aria-current] { color: var(--text); border-bottom-color: var(--accent); }
+
+.view { display: flex; flex-direction: column; gap: 20px; }
+
+/* Keyboard focus, drawn inside the box so a scrolling container cannot clip it. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 4s; }
 }
 
 /* Keeps the search field and the collapse button together in a panel head. */
@@ -189,10 +215,13 @@ main {
 .alert form { display: flex; gap: 8px; margin-top: 6px; }
 
 /* Cards */
-/* One card per line. Cards were competing for width and each ended up tall and
-   narrow; given the whole row, their inner columns flow instead and every card is
-   shorter than it was as a half-width one. */
-.cards { display: flex; flex-direction: column; gap: 14px; }
+/* Gluetun beside the two services feeding it. Gluetun has the most to say, so it takes a
+   column to itself and the others stack next to it; below 1000px they are one column. */
+.cards { display: grid; gap: 20px; align-items: start; }
+@media (min-width: 1000px) {
+  .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; }
+  .cards > .card:first-of-type { grid-row: 1 / span 2; }
+}
 .card {
   background: var(--bg-elevated);
   border: 1px solid var(--border);
@@ -221,13 +250,38 @@ main {
 .selection {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 4px 28px;
-  align-items: start;
+  gap: 14px;
 }
-.selection-column { min-width: 0; }
+.selection-column {
+  min-width: 0;
+  padding: 14px 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg);
+}
 
-/* Inside a narrow selection column there is no room to flow, so one value per row. */
-.kv.one { grid-template-columns: 1fr; }
+/* Inside a selection column each value sits on its label's line. */
+.kv.one { grid-template-columns: 1fr; gap: 0; }
+.kv.one > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 16px;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+.kv.one dt { flex: none; font-size: 12px; }
+.kv.one dd { min-width: 0; text-align: right; white-space: normal; overflow-wrap: break-word; }
+
+/* The three figures a server is judged on, large enough to compare across the columns. */
+.kv.metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0 14px; }
+.kv.metrics dd { font-size: 20px; font-weight: 650; font-variant-numeric: tabular-nums; }
+/* The load bar goes under its number rather than after it. */
+.kv.metrics .bar { display: block; width: 100%; margin: 6px 0 0; }
+
+/* The decision in words, ahead of the numbers behind it. */
+.kv.verdict { grid-template-columns: 1fr; margin-bottom: 14px; }
+.kv.verdict dd { font-size: 15px; font-weight: 550; }
 
 @media (max-width: 900px) {
   .selection { grid-template-columns: 1fr; }
@@ -268,6 +322,13 @@ main {
   /* 40px of a 360px screen was page padding. */
   main { padding: 14px 12px 40px; }
   .card { padding: 12px 12px; }
+  .kv.metrics dd { font-size: 17px; }
+  .views { margin-bottom: -10px; }
+  .views a { padding: 8px 10px; }
+  /* What a phone has room for: rank, server, load, latency, score and Use. The rest is in
+     the panel a row opens. */
+  #candidates :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(8), :nth-child(9)):not([colspan]) { display: none; }
+  #candidates :is(th, td) { padding: 7px 8px; }
   /* The activity line can be a whole sentence - "waiting for gluetun's vpn loop to settle
      (running for 12s)". Given a full row it would push the pills off the bar, so it is capped
      and truncated instead; the full text is in the element's own title. */
@@ -446,7 +507,7 @@ input[type="search"], input[type="text"] {
 
 /* Wide content scrolls inside its own container so the page never scrolls
    sideways on a phone. */
-.table-scroll { overflow: auto; max-height: 560px; }
+.table-scroll { overflow: auto; max-height: max(360px, calc(100vh - 240px)); }
 .table-scroll.short { max-height: 320px; }
 
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
@@ -462,6 +523,10 @@ thead th {
   font-weight: 600;
   z-index: 1;
 }
+th[data-sort] { cursor: pointer; user-select: none; }
+th[data-sort]:hover, th[aria-sort] { color: var(--text); }
+th[aria-sort="ascending"]::after { content: " ↑"; }
+th[aria-sort="descending"]::after { content: " ↓"; }
 tbody tr { border-top: 1px solid var(--border); }
 tbody tr:hover { background: var(--bg-inset); }
 tr.is-current { background: color-mix(in srgb, var(--accent) 14%, transparent); }
@@ -524,8 +589,7 @@ td.right, th.right { text-align: right; }
 /* One group per subject, each an independent grid, so a short group does not stretch its
    rows to line up with a long one. */
 .settings-group + .settings-group { margin-top: 18px; }
-.settings-group .kv,
-.settings {
+.settings-group .kv {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px 18px;
@@ -548,7 +612,7 @@ td.right, th.right { text-align: right; }
    fit next to its label, and because flex items default to min-width:auto it
    refused to shrink and painted over the neighbouring column instead. Stacking
    gives the value the full column width, so there is nothing to overflow. */
-.settings > div {
+.settings-group .kv > div {
   display: block;
   min-width: 0;
   border-bottom: 1px dashed color-mix(in srgb, var(--border) 70%, transparent);
@@ -592,7 +656,7 @@ td.right, th.right { text-align: right; }
 .tag-current {
   background: var(--good);
   border-color: var(--good);
-  color: var(--accent-text);
+  color: var(--on-good);
   font-weight: 600;
 }
 .tag-p2p { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
