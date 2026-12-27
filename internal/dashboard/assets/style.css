@@ -169,6 +169,8 @@ code { font-family: var(--mono); font-size: 0.92em; background: var(--bg-inset);
 /* After the chip states, so a direction keeps its own colour inside any of them. */
 .chip .rate-down, .rate-down { color: var(--rx); }
 .chip .rate-up, .rate-up { color: var(--tx); }
+/* Except a stale reading, which must not look like a live one. */
+.chip-warn .rate-down, .chip-warn .rate-up { color: var(--warn); }
 
 /* ---------- alerts ---------- */
 
@@ -334,7 +336,7 @@ code { font-family: var(--mono); font-size: 0.92em; background: var(--bg-inset);
 .plot .axis { stroke: var(--text-muted); }
 .plot g[data-hostname] { cursor: pointer; }
 .dot-other { fill: var(--text-muted); fill-opacity: 0.6; }
-.dot-blocked { fill: none; stroke: var(--warn); }
+.dot-blocked { fill: transparent; stroke: var(--warn); }
 .dot-best { fill: var(--good); }
 .dot-active { fill: var(--accent); stroke: var(--bg-elevated); stroke-width: 2; }
 .plot g[data-hostname]:hover .dot { stroke: var(--text); stroke-width: 2; }
@@ -401,6 +403,8 @@ input[type="search"], input[type="text"] {
   min-width: 0;
   max-width: 24em;
 }
+/* A fixed width, so the button beside a filter stays on its row. */
+.panel-actions input[type="search"] { flex: 0 1 auto; width: 15em; }
 input::placeholder { color: var(--text-muted); opacity: 1; }
 
 /* ---------- tables ---------- */
@@ -427,7 +431,10 @@ th[aria-sort="ascending"]::after { content: " ↑"; }
 th[aria-sort="descending"]::after { content: " ↓"; }
 tbody tr { border-top: 1px solid var(--border); }
 tbody tr:hover { background: var(--bg-inset); }
-#candidates tbody tr[data-hostname] { cursor: pointer; }
+/* The margin keeps a row reached with the keyboard clear of the sticky header. */
+#candidates tbody tr[data-hostname] { cursor: pointer; scroll-margin-top: 44px; }
+/* And clear of the top bar when it is the page that scrolls. */
+html { scroll-padding-top: 100px; }
 
 tr.is-current { background: color-mix(in srgb, var(--accent) 13%, transparent); }
 tr.is-current:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
@@ -462,6 +469,8 @@ td.right, th.right { text-align: right; }
 .bar.bad > span { background: var(--bad); }
 
 .tags { display: flex; gap: 4px; flex-wrap: wrap; }
+/* One line in the table, so every row is the same height. */
+#candidates .tags { flex-wrap: nowrap; }
 .tag {
   padding: 0 6px;
   border: 1px solid var(--border);
@@ -557,8 +566,21 @@ dialog h2 { font-size: 17px; font-weight: 650; }
 
 @media (max-width: 1000px) {
   .selection { grid-template-columns: minmax(0, 1fr); }
+  .masthead { gap: 8px 16px; }
+  .clock, .version { display: none; }
+  .path { grid-template-columns: minmax(0, 1fr) 78px minmax(0, 1fr) 78px minmax(0, 1.4fr) 78px minmax(0, 1fr); padding: 16px 14px; }
+  .hop-name { font-size: 16px; }
+  .hop > .hop-detail { white-space: normal; }
+  .link { padding: 0 6px; }
+  /* Transferred and features are in the panel a row opens; Use has to be in reach. */
+  #candidates :is(th, td):is(:nth-child(8), :nth-child(9)):not([colspan]) { display: none; }
+}
+
+@keyframes flow-down { to { background-position: 0 8px; } }
+
+@media (max-width: 700px) {
   /* The path runs downwards, each link a short vertical stretch beside its caption. */
-  .path { grid-template-columns: minmax(0, 1fr); }
+  .path { grid-template-columns: minmax(0, 1fr); padding: 14px 12px; }
   .link { display: flex; align-items: center; gap: 12px; padding: 6px 0; text-align: left; }
   .link i { order: -1; width: 3px; height: 22px; margin: 0; }
   .link-down i { background: repeating-linear-gradient(var(--bad) 0 4px, transparent 4px 8px); }
@@ -567,27 +589,27 @@ dialog h2 { font-size: 17px; font-weight: 650; }
     background-size: 3px 8px;
     animation-name: flow-down;
   }
-}
-@keyframes flow-down { to { background-position: 0 8px; } }
-
-@media (max-width: 700px) {
   main { padding: 12px 10px 40px; }
   .masthead { flex-wrap: wrap; padding: 8px 12px 0; }
   .views { order: 3; flex: 1 0 100%; }
   .views a { padding: 8px 12px 8px 0; margin-right: 8px; }
   /* A phone has no number keys to press. */
-  .views kbd, .clock, .version, #show-keys { display: none; }
+  .views kbd, #show-keys { display: none; }
   .activity { max-width: 45vw; }
   .strip { justify-content: flex-start; padding: 0 12px; }
   .card { padding: 12px 12px 14px; }
   .panel-head { padding: 10px 12px; }
   .settings { padding: 12px; }
-  .path { padding: 14px 12px; }
+  .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+  .kv dd { white-space: normal; overflow-wrap: anywhere; }
   .plot { margin: 10px 6px; }
   .legend { display: none; }
-  .compare th, .compare td { padding-right: 12px; }
-  .compare-name { font-size: 17px; }
-  .compare .figure td { font-size: 14px; }
+  .compare th, .compare td { padding-right: 10px; white-space: normal; }
+  .compare td > span { white-space: normal; }
+  .compare-name { font-size: 15px; white-space: nowrap; }
+  .panel-actions, .panel-actions input[type="search"] { flex: 1 1 0; }
+  .panel-actions { flex-basis: 100%; flex-wrap: nowrap; }
+  .compare .figure td { font-size: 13px; white-space: nowrap; }
   .compare .figure .bar { display: none; }
   /* The tags and hostnames are in the panel a row opens. */
   .compare thead .tags, .compare thead .hostname { display: none; }
@@ -595,7 +617,8 @@ dialog h2 { font-size: 17px; font-weight: 650; }
   .logs .msg { grid-column: 1 / -1; }
   /* What a phone has room for: rank, server, load, latency, score and Use. */
   #candidates :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(8), :nth-child(9)):not([colspan]) { display: none; }
-  #candidates :is(th, td) { padding: 7px 8px; }
+  #candidates :is(th, td) { padding: 7px 6px; }
+  #candidates .hostname { display: none; }
   #candidates .bar { display: none; }
 }
 

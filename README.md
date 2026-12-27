@@ -303,8 +303,8 @@ Each has its own address (`/#/services`), so it can be bookmarked and the back b
 measured on each stretch between them. When the tunnel is down the links are broken; a stretch with
 nothing to report, such as a port nobody asked for, is grey.
 
-**Load against latency.** Every probed candidate, best towards the bottom left. Click a dot for its
-details. Servers outside `LATENCY_TOP_N` have no latency to be placed at, so they are counted instead.
+**Load against latency.** The probed servers from the table below, and the one in use wherever it ranks;
+best is towards the bottom left. Click a dot for its details. Servers outside `LATENCY_TOP_N` have no latency to be placed at, so they are counted instead.
 
 **qBittorrent traffic.** Download above the line and upload below it, for up to 30 minutes. The tool
 stores no series, so the plot starts when the page is opened.
@@ -327,22 +327,20 @@ so the strip can never disagree with the card below it.
 **Server selection** — three columns: the current server, the candidate that would replace it, and
 the decision between them. Current and best carry identical row labels so the two read across.
 
-The current column also answers the two questions a single load figure prompts:
+The card also answers the questions a single load figure prompts:
 
 - **On this server** — how long the tunnel has been where it is, which is the quickest answer to
   "is it flapping?". It reads `unknown` unless this tool made the switch: if Gluetun moved on its
   own, or the tunnel was already up when this container started, the arrival time is genuinely not
   known and a number would be a guess.
-- **Transferred via this server** and **Fastest measured rate** — two different facts, which were
-  briefly one row and read as whichever the reader assumed. The *Best candidate* column shows only
-  the volume: a rate on a server the tunnel is not using would read as a rate it is achieving now.
-- **Measured throughput** — how much data has ever moved through this server. What has been
-  *observed* about it over time, as opposed to what Proton predicts, is in the [candidate detail
-  panel](#clicking-a-candidate): the best and worst load and latency ever seen, the fastest transfer
-  rates, and the running totals.
+- **Change** — what moving to the best candidate would do to load, latency and score. Blank when
+  either server was never measured, since a difference against a guess is not a measurement.
+- **Transferred via this server** and **Fastest this stay** — two different facts. The first is all
+  data ever moved through that server and is shown for both; the second is only for the server in use.
+  What has been *observed* about a server over time is in the [candidate detail
+  panel](#clicking-a-candidate).
 
-The
-**Improvement** row states its own verdict — `0.021 too low, needs 0.100` in red, or `0.180 meets
+The **Improvement** row states its own verdict — `0.021 too low, needs 0.100` in red, or `0.180 meets
 0.100` in green — because that single number decides whether the best candidate is used at all.
 Below it: the **Decision** in the engine's own words (`cooldown active for another 12m`), the
 thresholds behind it, what the selection is **restricted to** (P2P only, and which Gluetun setting
@@ -361,7 +359,7 @@ identified in three ways, in descending order of confidence:
 
 The row answers **how we know**, not **who decided**. This tool chooses the server and pins it;
 Gluetun validating and applying that hostname is what turns the choice into a confirmation. Why a
-particular server was chosen is in the *Decision* column and the switch history.
+particular server was chosen is under *Decision* and the switch history.
 
 The third is deliberately narrow. A readable Gluetun reporting *no* hostname selection **disproves**
 the remembered value rather than merely failing to confirm it — so the current server reads as unknown

@@ -3182,6 +3182,21 @@ func TestARedrawKeepsWhatTheOperatorIsDoing(t *testing.T) {
 	}
 }
 
+// A reading qBittorrent no longer backs is amber, whichever direction it is for.
+func TestAStaleRateIsNotColouredAsALiveOne(t *testing.T) {
+	t.Parallel()
+
+	styles, err := assetsFS.ReadFile("assets/style.css")
+	if err != nil {
+		t.Fatal(err)
+	}
+	live := bytes.Index(styles, []byte(".chip .rate-up, .rate-up {"))
+	stale := bytes.Index(styles, []byte(".chip-warn .rate-down, .chip-warn .rate-up { color: var(--warn); }"))
+	if live < 0 || stale < live {
+		t.Error("the stale colour does not come after the live ones, which would then win")
+	}
+}
+
 // Single-key shortcuts are for getting around. A key pressed in the wrong window must never
 // switch the server, stop the tunnel or clear anything.
 func TestKeyboardShortcutsOnlyNavigate(t *testing.T) {

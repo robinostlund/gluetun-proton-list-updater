@@ -735,6 +735,9 @@ function renderPath() {
   const current = selection.current;
   const up = gluetun.reachable && gluetun.status === 'running';
   const ports = gluetun.forwarded_ports || [];
+  // The engine keeps the last ports it read, as it does the exit address, so both are only
+  // live while the reading is current.
+  const portsLive = up && ports.length > 0 && gluetun.exit_current;
 
   const node = (label, name, details, level) => `<div class="hop hop-${level}">
       <span class="hop-label">${escapeHTML(label)}</span>
@@ -767,11 +770,11 @@ function renderPath() {
     link('exit', exitKnown && !exitLive ? 'last seen' : '', state(exitLive), flowing && exitLive),
     node('Public address', exit.ip || 'not reported', [place, exit.organization],
       state(exitLive)),
-    link('inbound', ports.length ? 'forwarded' : 'closed', state(up && ports.length > 0), false),
+    link('inbound', portsLive ? 'forwarded' : ports.length ? 'last seen' : 'closed', state(portsLive), false),
     node('Forwarded port', ports.length ? ports.join(', ')
       : gluetun.port_forwarding_enabled === false ? 'not requested' : 'none',
     [transfer.configured ? `qBittorrent: ${transfer.port_forwarding || 'unknown'}` : ''],
-    state(up && ports.length > 0)),
+    state(portsLive)),
   ].join(''));
 }
 
@@ -784,6 +787,8 @@ function plotWidth(node) {
 }
 
 function renderPlots() {
+  // Before either is drawn: showing the second panel halves the width of the first.
+  el('traffic-panel').hidden = !(snapshot.transfer || {}).configured;
   renderField();
   renderTraffic();
 }
@@ -802,8 +807,15 @@ function niceCeiling(value) {
 function renderField() {
   const node = el('field');
   const width = plotWidth(node);
-  const probed = (snapshot.candidates || []).filter((candidate) => candidate.rtt_known);
-  text('field-count', `${probed.length} of ${(snapshot.candidates || []).length} listed are probed`);
+  const listed = snapshot.candidates || [];
+  // The server in use may be outside the filters or below the listed rows, and it is the one
+  // the rest are compared with, so it is plotted regardless.
+  const current = snapshot.selection.current;
+  const missing = current && !listed.some((candidate) => candidate.hostname === current.hostname);
+  const plotted = missing ? [...listed, { ...current, is_current: true }] : listed;
+  const probed = plotted.filter((candidate) => candidate.rtt_known);
+  text('field-count', `${probed.length} of ${plotted.length} probed`
+    + (current && !current.rtt_known ? ', the server in use is not' : ''));
   if (!width) return;
   if (!probed.length) {
     setHTML(node, '<p class="plot-empty">No latency measured yet.</p>');
@@ -862,7 +874,6 @@ function recordTraffic() {
 // renderTraffic draws download above the line and upload below it, on one scale.
 function renderTraffic() {
   const transfer = snapshot.transfer || {};
-  el('traffic-panel').hidden = !transfer.configured;
   if (!transfer.configured) return;
   setHTML(el('traffic-now'), transfer.has_reading
     ? `<b class="rate-down">${escapeHTML(rate(transfer.download_speed))} down</b>`
@@ -1462,21 +1473,27 @@ function renderStats() {
     .join('');
 }
 
+// clockTime is 24-hour local time, for the clock and the log alike, so the two can be compared.
+function clockTime(date) {
+  return date.toLocaleTimeString('en-GB');
+}
+
 let logRecords = [];
 
 function renderLogs(records) {
   logRecords = records;
   const term = el('log-filter').value.trim().toLowerCase();
-  const shown = !term ? records : records.filter((record) =>
-    `${record.level || 'info'} ${record.message} ${JSON.stringify(record.attrs || {})}`
-      .toLowerCase().includes(term));
+  // Matched against the text on screen, so what is copied from a line finds that line.
+  const attributes = (record) => Object.entries(record.attrs || {})
+    .filter(([key]) => key !== 'time' && key !== 'level')
+    .map(([key, value]) => `${key}=${value}`)
+    .join(' ');
+  const shown = records.filter((record) =>
+    `${record.level || 'info'} ${record.message} ${attributes(record)}`.toLowerCase().includes(term));
   setHTML(el('logs'), shown.map((record) => {
-    const time = new Date(record.time).toLocaleTimeString();
+    const time = clockTime(new Date(record.time));
     const level = (record.level || 'info').toLowerCase();
-    const attrs = Object.entries(record.attrs || {})
-      .filter(([key]) => key !== 'time' && key !== 'level')
-      .map(([key, value]) => `${key}=${value}`)
-      .join(' ');
+    const attrs = attributes(record);
     return `<li>
       <span class="time">${escapeHTML(time)}</span>
       <span class="level level-${escapeHTML(level)}">${escapeHTML(level)}</span>
@@ -1650,7 +1667,7 @@ window.addEventListener('resize', () => {
 });
 
 function tick() {
-  el('clock').textContent = `${new Date().toISOString().slice(11, 19)}Z`;
+  el('clock').textContent = clockTime(new Date());
 }
 tick();
 setInterval(tick, 1000);
