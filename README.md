@@ -288,8 +288,16 @@ to evaluate, and the tool would lose contact whenever the tunnel drops.
 
 ## The dashboard
 
-A status strip, four cards, and the detail below — each card answering one subject, all in the same
-label-and-value shape.
+Four views, with the status strip and any warnings above all of them:
+
+| View | What it holds |
+|---|---|
+| **Servers** | The current server, the best candidate and the decision between them, then the full candidate table |
+| **Services** | One card each for Gluetun, ProtonVPN and qBittorrent |
+| **Activity** | Switch history and the live log |
+| **Settings** | Every configuration variable as it resolved |
+
+Each has its own address (`/#/services`), so it can be bookmarked and the back button works.
 
 **Status strip.** One line at the top answering *"is everything working?"* without reading anything
 else:
@@ -300,7 +308,7 @@ PORT FORWARDING working   SWITCHING automatic
 ```
 
 Every chip states its value in words as well as colour, and carries the detail on hover — a bad chip
-explains itself without hunting for the card. They are derived from the same snapshot the cards use,
+explains itself without hunting for the card, and clicking it opens the view that has the detail. They are derived from the same snapshot the cards use,
 so the strip can never disagree with the card below it.
 
 **Server selection** — three columns: the current server, the candidate that would replace it, and
@@ -391,9 +399,13 @@ significant than stopping the VPN.
 **ProtonVPN keeps two refreshes rather than one**, because the two calls cost very different amounts:
 the server list is several megabytes and Proton changes it about twice a day, while the loads are a
 few kilobytes and change every few minutes. A single "Refresh" would make the expensive call every
-time someone wanted the cheap one. *Probe latency* is local measurement, not a Proton API call. Tunnel
-status, version, protocol, provider, DNS; the public IP with its location, organisation and reverse
-DNS; then the layout, paths, schema version and write outcome of the data written for Gluetun.
+time someone wanted the cheap one. *Probe latency* is local measurement, not a Proton API call.
+
+### What each service card shows
+
+**Gluetun** — tunnel status, version, protocol, provider, DNS; the public IP with its location,
+organisation and reverse DNS; then the layout, paths, schema version and write outcome of the data
+written for Gluetun.
 
 **ProtonVPN** — the server list and the latency measured against Proton's entry nodes, since that
 latency is one of the two inputs to the score. Plan and tier, candidate count, fetch times, then
@@ -410,25 +422,23 @@ reach it) and **Last … result** (`successful` / `failed`, with the error on ho
 paragraphs were removed in favour of labelled rows; the reasoning behind a value lives in its
 tooltip, and only genuine failures get a line of their own.
 
-Below the cards: **Actions** (reconnect to best, refresh the list, refresh loads, probe latency,
-re-evaluate, rewrite the server data, toggle automatic switching), the **Candidate table**, and
-panels for **Switch history**, **Recent activity**, **Effective settings** and **Filtering**.
+### Tables, history and settings
 
 - **Load freshness** — the Candidates heading carries `loads 2m ago`, turning amber once a refresh
   has been missed. Ranking is only as good as the utilisation behind it.
 - **Candidate table** — every allowed server ranked, with separate **Country** and **City** columns,
   a load bar, latency, score breakdown (hover the score) and a per-row **Use** button. Servers
   Gluetun's own filters rule out appear at the end in **amber**, with no rank, a `cannot use` tag and
-  a disabled button — visible for diagnosis, impossible to select.
+  a disabled button — visible for diagnosis, impossible to select. Click a heading to sort by it, and
+  again to reverse; `#` returns to the ranking. Unusable servers and values never measured stay last.
+  On a phone only rank, server, load, latency, score and **Use** are shown; the rest is in the
+  [detail panel](#clicking-a-candidate).
 - **Switch history** — what moved where and why, with a **Clear** button. The shared
   `.protonvpn.net` suffix is trimmed for width; hover a row for the full names.
 - **Live log** — recent activity, also with a **Clear** button, which empties only the buffer this
   page reads.
-- **Effective settings**, **Gluetun's own view** and **Filtering** fold away behind a summary line.
-  They are reference material read once during setup, not scanned daily. Native `<details>`, so no
-  JavaScript is involved and they work with the keyboard.
-- The **candidate table** can be hidden with a toggle in its heading — it is the tallest thing on the
-  page — and the choice is remembered across reloads.
+- The **candidate table** can be hidden with a toggle in its heading — it is the tallest thing in
+  its view — and the choice is remembered across reloads.
 
 Live updates arrive over server-sent events. The page is a single self-contained asset — no CDN, no
 build step, works on an air-gapped network, and follows your light/dark preference.
