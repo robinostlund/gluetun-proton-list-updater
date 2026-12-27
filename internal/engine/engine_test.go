@@ -4455,6 +4455,63 @@ func TestARestartedGluetunDoesNotLeaveAStaleCurrentServer(t *testing.T) {
 	}
 }
 
+// A restart quick enough to fall between two health checks never shows Gluetun as down, so
+// the lost selection is the only sign of it. It has to be acted on at that check: waiting for
+// the scheduled evaluation left the current server unknown for up to five minutes.
+func TestALostSelectionIsReplacedAtTheNextHealthCheck(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		auto bool
+	}{{"automatic switching on", true}, {"automatic switching off", false}} {
+		t.Run(test.name, func(t *testing.T) {
+			harness := newHarness(t, false, func(cfg *config.Config) {
+				cfg.Switch.Auto = test.auto
+				cfg.Switch.MinInterval = 0
+			})
+			harness.run(t, func() bool { return harness.engine.Snapshot().Gluetun.Reachable })
+			engine := harness.engine
+
+			if err := engine.state.update(func(state *persistedState) {
+				state.PinnedHostname = "se-01.protonvpn.net"
+			}); err != nil {
+				t.Fatal(err)
+			}
+			// Running before and after, with the selection gone and an address that is
+			// not Proton's.
+			engine.mutateSnapshot(func(snapshot *Snapshot) {
+				snapshot.Gluetun.Reachable = true
+				snapshot.Gluetun.Status = "running"
+			})
+			harness.gluetun.mu.Lock()
+			harness.gluetun.pinned = nil
+			harness.gluetun.publicIP = "203.0.113.7"
+			harness.gluetun.mu.Unlock()
+
+			engine.checkGluetun(context.Background())
+			engine.publish()
+
+			harness.gluetun.mu.Lock()
+			pins := len(harness.gluetun.pinned)
+			harness.gluetun.mu.Unlock()
+			selection := engine.Snapshot().Selection
+			if test.auto {
+				if pins != 1 || selection.Current == nil || selection.SelectionLost {
+					t.Errorf("pins = %d, current = %v, lost = %v; want one new selection",
+						pins, selection.Current, selection.SelectionLost)
+				}
+				return
+			}
+			if pins != 0 {
+				t.Errorf("selected %d servers with automatic switching off", pins)
+			}
+			if selection.Current != nil || !selection.SelectionLost {
+				t.Errorf("current = %v, lost = %v; want the loss reported",
+					selection.Current, selection.SelectionLost)
+			}
+		})
+	}
+}
+
 // Unreadable settings prove nothing either way. Treating silence as disagreement would
 // discard a good pin every time the control server hiccuped.
 func TestAnUnreadableGluetunDoesNotDiscardThePin(t *testing.T) {

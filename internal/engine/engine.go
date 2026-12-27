@@ -907,6 +907,7 @@ func (e *Engine) publish() {
 		snapshot.Selection.Mode = e.cfg.Switch.Mode
 		snapshot.Selection.Current = current
 		snapshot.Selection.CurrentSource = currentSource
+		snapshot.Selection.SelectionLost = snapshot.Selection.SelectionLost && current == nil
 		snapshot.Selection.Best = best
 		snapshot.Selection.Improvement = improvement
 		snapshot.Selection.MinImprovement = e.cfg.Switch.MinImprovement

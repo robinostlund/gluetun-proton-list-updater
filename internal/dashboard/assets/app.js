@@ -555,10 +555,17 @@ function renderCurrent() {
   const current = snapshot.selection.current;
   const gluetun = snapshot.gluetun;
 
+  // Gluetun forgets the selected server when it restarts, and does not say which one it chose
+  // instead. Why nothing has been picked yet, if nothing has, is under Decision.
+  const lost = !current && snapshot.selection.selection_lost;
+
   text('current-name', current ? current.server_name : 'unknown');
   text('current-where', current
     ? `${current.country}${current.city ? ' · ' + current.city : ''}`
-    : 'No server identified yet');
+    : !lost ? 'No server identified yet'
+      : 'Gluetun dropped the selected server, most likely by restarting. '
+        + (snapshot.selection.auto_switch ? 'A new one will be selected.'
+          : 'Automatic switching is off, so use Reconnect to best.'));
   text('current-host', current ? current.hostname : '');
   el('current-tags').innerHTML = current ? featureTags(current) : '';
   el('current-load').innerHTML = current ? loadCell(current.load) : '–';
@@ -766,7 +773,7 @@ function renderPath() {
       current && current.rtt_known ? `${current.rtt_ms} ms` : 'not probed', state(up), flowing),
     node('Proton server', current ? current.server_name : 'unknown',
       current ? [current.entry_ip, `${current.city || current.country}, load ${current.load}%`]
-        : ['not identified yet'], state(up && current)),
+        : [snapshot.selection.selection_lost ? 'selection dropped' : 'not identified yet'], state(up && current)),
     link('exit', exitKnown && !exitLive ? 'last seen' : '', state(exitLive), flowing && exitLive),
     node('Public address', exit.ip || 'not reported', [place, exit.organization],
       state(exitLive)),

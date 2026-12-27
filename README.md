@@ -368,6 +368,11 @@ returned whenever nothing else matched, so after a Gluetun restart the dashboard
 server, transfer figures were credited to it, and selection saw nothing to fix because its own choice
 looked current. A warning names the server it has forgotten and why.
 
+A new server is selected at the next health check (`GLUETUN_HEALTH_INTERVAL`, 30 seconds by default)
+rather than at the next scheduled evaluation. The usual limits still apply, so an active transfer or
+the minimum interval between switches can delay it. Until then the dashboard says that Gluetun dropped
+the selection.
+
 **Gluetun** — the tunnel, its exit address, the server data written for it, and what Gluetun's own
 control server reports, in one place. It also carries **controls for Gluetun's own loops** — start
 and stop the VPN, start and stop its DNS-over-TLS resolver, run its updater, refresh what it reports,
