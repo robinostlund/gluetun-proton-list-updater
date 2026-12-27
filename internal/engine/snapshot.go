@@ -169,7 +169,7 @@ type ServersStatus struct {
 	Path      string `json:"path"`
 	WriteMode string `json:"write_mode"`
 	// Layout is the Gluetun storage layout that was detected: "directory" for
-	// current versions, "legacy" for v3.41.3 and earlier, "both" when Gluetun has
+	// current versions, "legacy" for v3.41.4 and earlier, "both" when Gluetun has
 	// not written anything yet.
 	Layout string `json:"layout"`
 	// Paths lists the files actually written.

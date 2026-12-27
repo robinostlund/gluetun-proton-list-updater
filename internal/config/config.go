@@ -136,7 +136,7 @@ type Gluetun struct {
 // Servers describes how the server data Gluetun reads is produced.
 type Servers struct {
 	// FilePath is Gluetun's legacy single servers file, /gluetun/servers.json by
-	// default. Used by Gluetun v3.41.3, the oldest supported release.
+	// default. Used by Gluetun v3.41.4 and earlier.
 	FilePath string
 	// DirPath is Gluetun's servers directory, /gluetun/servers/ by default.
 	// Current Gluetun versions keep one file per provider there, and read the

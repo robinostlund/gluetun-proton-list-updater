@@ -58,11 +58,12 @@ jobs:
     name: Integration (Gluetun ${{ matrix.gluetun }})
     runs-on: ubuntu-latest
     strategy:
-      # The two fail for different reasons: the oldest supported release because of
-      # a change here, latest possibly because of a change in Gluetun.
+      # They fail for different reasons: the oldest supported and the recommended
+      # release because of a change here, latest possibly because of a change in
+      # Gluetun.
       fail-fast: false
       matrix:
-        gluetun: [v3.41.3, latest]
+        gluetun: [v3.41.3, v3.41.4, latest]
     steps:
       - uses: actions/checkout@v7
 
