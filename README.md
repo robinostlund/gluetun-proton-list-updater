@@ -694,6 +694,11 @@ The last known rates are kept and **keep deferring switches**, marked as a stale
 dashboard. This is deliberate: treating "I could not find out" as "nothing is happening" would
 interrupt exactly the transfer the feature exists to protect.
 
+It ends after `SWITCHING_BUSY_STALE_AFTER` (`10m`), counted from the last reading. A transfer seen
+seconds ago is probably still running; one seen an hour ago says little, and without a limit a
+qBittorrent that went away mid-download would block automatic switching until it came back. Set it to
+`0` for no limit.
+
 "Never answered" is split by how long that has been true, because the two cases want opposite
 answers:
 
@@ -1055,6 +1060,7 @@ secrets. Configuration is validated at startup and **all** problems are reported
 | `SWITCHING_BUSY_UPLOAD` | `8` | **Mbit/s.** Defer automatic switching at or above this upload rate. `0` disables this trigger. |
 | `SWITCHING_BUSY_WINDOW` | `5m` | Average the rates over this period before comparing them. `0` uses the latest reading alone. |
 | `SWITCHING_BUSY_MAX_DEFER` | unset | Cap on how long a transfer may defer switching. Unset means indefinitely. |
+| `SWITCHING_BUSY_STALE_AFTER` | `10m` | How long the last known rates keep deferring once qBittorrent stops answering. `0` means until it answers again. |
 
 ### Server list output
 

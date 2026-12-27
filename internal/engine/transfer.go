@@ -19,7 +19,7 @@ import (
 // interrupting a transfer, and treating "I could not find out" as "nothing is
 // happening" would interrupt exactly the transfer it exists to protect. So the last
 // known rates are kept, marked as not current, and they keep deferring switches until
-// qBittorrent answers again.
+// qBittorrent answers again or SWITCHING_BUSY_STALE_AFTER has passed.
 func (e *Engine) refreshTransfer(ctx context.Context, trigger string) {
 	// The scheduled read, which honours the pacing on qBittorrent's settings.
 	e.refreshTransferWith(ctx, trigger, false)
@@ -55,11 +55,19 @@ func (e *Engine) refreshTransferWith(ctx context.Context, trigger string, force 
 		if e.transferErr == "" {
 			e.logger.Warn("could not read transfer rates from qbittorrent",
 				"trigger", trigger, "error", err,
-				"consequence", "the last known rates keep deferring switches until it answers again")
+				"consequence", "the last known rates keep deferring switches until it answers "+
+					"again or they are too old",
+				"too_old_after", e.cfg.QBittorrent.StaleAfter)
 		} else {
 			e.logger.Debug("qbittorrent still unreachable", "error", err)
 		}
 		e.transferErr = err.Error()
+		if e.transferReadingExpired() && !e.transferBusySince.IsZero() {
+			e.logger.Warn("the last transfer reading is too old to hold switching back any longer",
+				"last_reading", e.transferCheckedAt, "limit", e.cfg.QBittorrent.StaleAfter)
+			// The hold is over, so a later one is timed from its own start.
+			e.transferBusySince = time.Time{}
+		}
 		// Neither of these will start working on its own, so they are logged as
 		// errors rather than buried as transient failures - and named apart, because
 		// the fixes are completely different.
@@ -122,13 +130,26 @@ func (e *Engine) refreshTransferWith(ctx context.Context, trigger string, force 
 // The two are checked independently and deliberately: seeding at 5 MB/s and
 // downloading at 5 MB/s are different situations, and an operator may want to protect
 // one and not the other. A zero threshold disables that direction.
+//
+// A reading too old to say anything about now is not busy.
 func (e *Engine) transferIsBusy() bool {
+	if e.transferReadingExpired() {
+		return false
+	}
 	limits := e.cfg.QBittorrent
 	download, upload := e.averageRates()
 	if limits.BusyDownload > 0 && download >= limits.BusyDownload {
 		return true
 	}
 	return limits.BusyUpload > 0 && upload >= limits.BusyUpload
+}
+
+// transferReadingExpired reports whether qBittorrent has been silent for so long that its
+// last reading no longer counts. Never true while it answers.
+func (e *Engine) transferReadingExpired() bool {
+	limit := e.cfg.QBittorrent.StaleAfter
+	return limit > 0 && !e.transferReachable && !e.transferCheckedAt.IsZero() &&
+		time.Since(e.transferCheckedAt) > limit
 }
 
 // transferSample is one reading, kept so the decision can be made on an average.
@@ -205,7 +226,7 @@ func (e *Engine) transferBlocksSwitch() (blocked bool, reason string) {
 	//
 	// Having had a reading and then losing contact falls safe: the last known rates keep
 	// deferring, because a transfer that was running a moment ago is very likely still
-	// running. That is handled below.
+	// running. That is handled below, and ends once the reading is too old to mean that.
 	//
 	// Never having had a reading is split by *how long* that has been true:
 	//

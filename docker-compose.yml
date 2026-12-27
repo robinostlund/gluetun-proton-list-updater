@@ -154,6 +154,7 @@ services:
       # SWITCHING_BUSY_UPLOAD: "4"
       # SWITCHING_BUSY_WINDOW: 5m
       # SWITCHING_BUSY_MAX_DEFER: 2h
+      # SWITCHING_BUSY_STALE_AFTER: 10m
 
       # Required here because the dashboard is published on every interface
       # (see ports), and it can switch servers and stop the VPN.

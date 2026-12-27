@@ -406,8 +406,8 @@ function renderStatusStrip() {
       detail.push(`Measured by ${transfer.source}.`);
     }
     if (!transfer.reachable && transfer.has_reading) {
-      detail.push('qBittorrent is not answering, so this is the last reading taken - which is '
-        + 'what keeps deferring switches until it answers again.');
+      detail.push('qBittorrent is not answering, so this is the last reading taken. '
+        + (transfer.busy ? 'It holds switches back for now.' : 'It does not hold switches back.'));
     }
     // Built here rather than through chip(), because this is the one chip whose value has
     // internal structure: two directions that are easier to tell apart by colour than by

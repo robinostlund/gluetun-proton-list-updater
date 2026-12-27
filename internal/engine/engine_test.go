@@ -2521,6 +2521,58 @@ func TestAnUnreachableQBittorrentKeepsDeferring(t *testing.T) {
 	}
 }
 
+// Losing contact is not proof that a transfer ended, but nor is a reading proof that it is
+// still running hours later. Unbounded, a qBittorrent that went away mid-download blocked
+// every automatic switch until it came back.
+func TestAStaleReadingStopsDeferringEventually(t *testing.T) {
+	var fake *fakeQBittorrent
+	harness := newHarness(t, false, func(cfg *config.Config) {
+		fake = withQBittorrent(t, cfg, 8<<20, 0)
+		cfg.QBittorrent.StaleAfter = 10 * time.Minute
+	})
+	harness.run(t, func() bool { return harness.engine.Snapshot().Transfer.Busy })
+	engine := harness.engine
+
+	// However old, a reading counts while qBittorrent is answering.
+	engine.transferCheckedAt = time.Now().Add(-time.Hour)
+	if blocked, _ := engine.transferBlocksSwitch(); !blocked {
+		t.Error("the limit applied although qBittorrent is answering")
+	}
+
+	fake.fail(true)
+	engine.transferCheckedAt = time.Now().Add(-9 * time.Minute)
+	engine.refreshTransfer(context.Background(), "test")
+	if blocked, _ := engine.transferBlocksSwitch(); !blocked {
+		t.Error("the last reading stopped counting before the limit")
+	}
+
+	engine.transferCheckedAt = time.Now().Add(-11 * time.Minute)
+	engine.refreshTransfer(context.Background(), "test")
+	if blocked, reason := engine.transferBlocksSwitch(); blocked {
+		t.Errorf("still deferring on a reading past the limit: %s", reason)
+	}
+	if transfer := engine.Snapshot().Transfer; transfer.Busy || transfer.DeferredFor != "" {
+		t.Errorf("the dashboard still reports a hold: busy = %v, deferred for %q",
+			transfer.Busy, transfer.DeferredFor)
+	}
+
+	// And it protects the transfer again as soon as qBittorrent reports one.
+	fake.fail(false)
+	engine.refreshTransfer(context.Background(), "test")
+	if blocked, _ := engine.transferBlocksSwitch(); !blocked {
+		t.Error("a transfer seen after the outage is not protected")
+	}
+
+	// Zero keeps the hold for as long as the silence lasts.
+	fake.fail(true)
+	engine.cfg.QBittorrent.StaleAfter = 0
+	engine.transferCheckedAt = time.Now().Add(-72 * time.Hour)
+	engine.refreshTransfer(context.Background(), "test")
+	if blocked, _ := engine.transferBlocksSwitch(); !blocked {
+		t.Error("with no limit the last reading should keep deferring")
+	}
+}
+
 // The safety valve: a permanently busy tunnel must not be stuck on a degrading server
 // for ever, when the operator has asked for a bound.
 func TestTheDeferralCanBeBounded(t *testing.T) {
