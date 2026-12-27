@@ -1543,7 +1543,7 @@ func TestTheStatusStripSummarisesEverySubsystem(t *testing.T) {
 	}
 
 	for _, subject := range []string{"Tunnel", "ProtonVPN", "Server data", "qBittorrent",
-		"Port forwarding", "Switching"} {
+		"Port forwarding", "Auto switch"} {
 		if !bytes.Contains(script, []byte(`'`+subject+`'`)) {
 			t.Errorf("the strip does not report %q", subject)
 		}
@@ -2533,9 +2533,11 @@ func TestTheStatusStripShowsTheLiveRatesNextToTheVerdict(t *testing.T) {
 	if guard < 0 || guard > bytes.Index(strip, []byte(`>Transfer</span>`)) {
 		t.Error("the transfer chip is not behind the qBittorrent-configured check")
 	}
-	// Before the switching verdict: cause, then effect.
-	if bytes.Index(strip, []byte(`>Transfer</span>`)) > bytes.Index(strip, []byte("'Switching'")) {
-		t.Error("the rates come after the switching verdict they explain")
+	// Whether automatic switching is on comes early: the strip scrolls sideways on a narrow
+	// window, and as the last chip it was out of sight there.
+	if auto := bytes.Index(strip, []byte("'Auto switch'")); auto < 0 ||
+		auto > bytes.Index(strip, []byte("'ProtonVPN'")) {
+		t.Error("the automatic switching state is not next to the tunnel's")
 	}
 	// Idle says so, rather than spending thirty characters on two zeroes.
 	if !bytes.Contains(strip, []byte("'idle'")) {

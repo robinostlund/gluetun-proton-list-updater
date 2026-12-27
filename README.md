@@ -316,9 +316,11 @@ opens one and `?` lists them all. No shortcut can switch, stop or clear anything
 else:
 
 ```
-Tunnel running | ProtonVPN signed in | Server data written | qBittorrent connected
-Port forwarding working | Switching automatic
+Tunnel running | Auto switch on | ProtonVPN signed in | Server data written
+qBittorrent connected | Port forwarding working | Transfer idle
 ```
+
+**Auto switch** reads `on`, `off`, or `on, waiting` while a transfer holds a switch back.
 
 Every chip states its value in words as well as colour, and carries the detail on hover — a bad chip
 explains itself without hunting for the card, and clicking it opens the view that has the detail. They are derived from the same snapshot the cards use,
