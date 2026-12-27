@@ -1192,67 +1192,39 @@ func TestTheCardsAreConsolidatedAndConsistent(t *testing.T) {
 	}
 }
 
-// Current, best and the decision between them are three columns of one card.
-//
-// The decision belongs beside the two servers rather than below them: it is the
-// conclusion drawn from comparing them, not a footnote. And current and best carry
-// identical row labels so the two still read across.
-func TestSelectionIsThreeColumns(t *testing.T) {
+// The current server and the best candidate are compared along the rows of one table, with
+// the difference worked out, and the decision drawn from it sits beside them.
+func TestSelectionComparesTheTwoServersRowByRow(t *testing.T) {
 	t.Parallel()
 
 	page, err := assetsFS.ReadFile("assets/index.html")
 	if err != nil {
 		t.Fatal(err)
 	}
-	styles, err := assetsFS.ReadFile("assets/style.css")
-	if err != nil {
-		t.Fatal(err)
-	}
-
 	card := regexp.MustCompile(`(?s)<h2>Server selection</h2>.*?</article>`).Find(page)
 	if card == nil {
 		t.Fatal("could not find the server selection card")
 	}
-	// The three comparison columns, in order. A band across the bottom of the card is
-	// not a column and must not be counted as one - the selection-column check below is
-	// what keeps the comparison itself to three.
-	var headings []string
-	for _, match := range regexp.MustCompile(
-		`(?s)<div class="selection-column">.*?<h3 class="card-section">([^<]*)</h3>`,
-	).FindAllSubmatch(card, -1) {
-		headings = append(headings, string(match[1]))
-	}
-	want := []string{"Current", "Best candidate", "Decision"}
-	if strings.Join(headings, "|") != strings.Join(want, "|") {
-		t.Errorf("columns = %v, want %v", headings, want)
-	}
-	if columns := bytes.Count(card, []byte(`class="selection-column"`)); columns != 3 {
-		t.Errorf("found %d columns, want 3", columns)
-	}
 
-	// Identical labels in the current and best columns, so they read across.
-	for _, label := range []string{"Load", "Latency", "Score", "Rank"} {
-		if count := bytes.Count(card, []byte("<dt>"+label+"</dt>")); count != 2 {
-			t.Errorf("%q appears %d times, want once in each server column", label, count)
+	var columns []string
+	for _, match := range regexp.MustCompile(`<th scope="col">([A-Z][a-z ]*[a-z])`).FindAllSubmatch(card, -1) {
+		columns = append(columns, string(match[1]))
+	}
+	if want := []string{"Current", "Best candidate", "Change"}; !slices.Equal(columns, want) {
+		t.Errorf("columns = %v, want %v", columns, want)
+	}
+	for _, row := range []struct{ label, id string }{
+		{"Load", "load"}, {"Latency", "rtt"}, {"Score", "score"},
+	} {
+		want := fmt.Sprintf(`<th scope="row">%s</th><td id="current-%s">–</td><td id="best-%s">–</td><td id="delta-%s">–</td>`,
+			row.label, row.id, row.id, row.id)
+		if !bytes.Contains(card, []byte(want)) {
+			t.Errorf("the %s row does not compare both servers and their difference", row.label)
 		}
 	}
-	// The forwarded port is a property of the server in use, so it belongs there.
-	current := regexp.MustCompile(`(?s)<h3 class="card-section">Current</h3>.*?</dl>\s*</div>`).Find(card)
-	if current == nil {
-		t.Fatal("could not find the current column")
-	}
-	if !bytes.Contains(current, []byte(`id="current-port"`)) {
-		t.Error("the forwarded port is not in the current-server column")
-	}
-
-	if !bytes.Contains(styles, []byte(".selection {")) {
-		t.Error("style.css has no .selection rule, so the columns will not line up")
-	}
-	// The old shared-label grid drew a header underline from an empty first cell, which
-	// showed up as a rule starting mid-row.
-	for _, gone := range []string{".compare {", ".compare-head {", ".card-split {"} {
-		if bytes.Contains(styles, []byte(gone)) {
-			t.Errorf("%q is back; its empty header cell drew a stray rule", gone)
+	for _, id := range []string{"best-decision", "improvement", "current-port", "current-since"} {
+		if !bytes.Contains(card, []byte(`id="`+id+`"`)) {
+			t.Errorf("%q is not in the server selection card", id)
 		}
 	}
 }
@@ -1365,17 +1337,8 @@ func TestTheImprovementVerdictAppearsOnlyOnce(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	best := regexp.MustCompile(`(?s)<h3 class="card-section">Best candidate</h3>.*?</dl>\s*</div>`).Find(page)
-	if best == nil {
-		t.Fatal("could not find the best-candidate column")
-	}
-	var rows []string
-	for _, match := range regexp.MustCompile(`<dt>([^<]*)</dt>`).FindAllSubmatch(best, -1) {
-		rows = append(rows, string(match[1]))
-	}
-	want := []string{"Load", "Latency", "Score", "Rank", "Transferred via this server"}
-	if strings.Join(rows, "|") != strings.Join(want, "|") {
-		t.Errorf("best column rows = %v, want %v", rows, want)
+	if count := bytes.Count(page, []byte(`id="improvement"`)); count != 1 {
+		t.Errorf("the improvement has %d places on the page, want one", count)
 	}
 	// The old element that carried both a rank and the verdict must be gone.
 	for _, gone := range [][]byte{[]byte("improvement-cell")} {
@@ -2073,7 +2036,7 @@ func TestARowClickCannotAlsoSwitchTheTunnel(t *testing.T) {
 	}
 
 	// And the row branch must ignore clicks that landed on any control.
-	rowBranch := regexp.MustCompile(`(?s)const row = event\.target\.closest\('tr\[data-hostname\]'\);.*?\n  \}`).Find(script)
+	rowBranch := regexp.MustCompile(`(?s)const row = event\.target\.closest\('tr\[data-hostname\], g\[data-hostname\]'\);.*?\n  \}`).Find(script)
 	if rowBranch == nil {
 		t.Fatal("could not find the row branch")
 	}
@@ -2240,9 +2203,8 @@ func TestPerServerAndSessionTotalsAreNotPresentedAsTheSameFigure(t *testing.T) {
 	}
 
 	// The per-server rows say whose figure it is.
-	if count := bytes.Count(page, []byte("<dt>Transferred via this server</dt>")); count != 2 {
-		t.Errorf("found %d per-server transferred rows, want one in each comparison column",
-			count)
+	if count := bytes.Count(page, []byte(`<th scope="row">Transferred via this server</th>`)); count != 1 {
+		t.Errorf("found %d per-server transferred rows, want one in the comparison", count)
 	}
 	// The qBittorrent card says its figure spans every server.
 	for _, label := range []string{"Downloaded, all servers", "Uploaded, all servers"} {
@@ -2518,9 +2480,9 @@ func TestTheCurrentServerTagStandsOut(t *testing.T) {
 	if rule == nil {
 		t.Fatal("no .tag-current rule")
 	}
-	// Filled with the same green the page uses for a good state, not merely coloured text.
-	if !bytes.Contains(rule, []byte("background: var(--good)")) {
-		t.Error("the current tag is not filled with the page's green")
+	// Filled with the colour the page uses for the server in use, not merely coloured text.
+	if !bytes.Contains(rule, []byte("background: var(--accent)")) {
+		t.Error("the current tag is not filled with the page's accent")
 	}
 	// The row tint stays: the tag answers the question at a glance, the tint holds while
 	// reading across a wide row.
@@ -2592,8 +2554,8 @@ func TestTheStatusStripShowsTheLiveRatesNextToTheVerdict(t *testing.T) {
 		}
 	}
 	// The two directions are told apart by hue, not by two shades of one colour.
-	if !bytes.Contains(styles, []byte(".rate-down { color: var(--good); }")) ||
-		!bytes.Contains(styles, []byte(".rate-up { color: var(--accent); }")) {
+	if !bytes.Contains(styles, []byte(".rate-down { color: var(--rx); }")) ||
+		!bytes.Contains(styles, []byte(".rate-up { color: var(--tx); }")) {
 		t.Error("the two directions are not given distinct colours")
 	}
 	// A stale reading still overrides both: it is the more important thing to know.
@@ -2669,14 +2631,14 @@ func TestTheStatusStripStaysVisibleWhileScrolling(t *testing.T) {
 	if topbar == nil || !bytes.Contains(topbar, []byte("position: sticky")) {
 		t.Error("the top bar is not sticky, so putting the strip in it achieves nothing")
 	}
-	// Centred, and scrolling sideways rather than wrapping: a wrapping strip would grow a
+	// Scrolling sideways rather than wrapping: a wrapping strip would grow a
 	// sticky bar into the page and eat the viewport.
 	strip := regexp.MustCompile(`(?s)^\.strip \{.*?\}`).Find(
 		regexp.MustCompile(`(?ms)^\.strip \{.*?\}`).Find(styles))
 	if strip == nil {
 		t.Fatal("could not find the .strip rule")
 	}
-	for _, want := range []string{"justify-content: center", "flex-wrap: nowrap", "overflow-x: auto"} {
+	for _, want := range []string{"flex-wrap: nowrap", "overflow-x: auto"} {
 		if !bytes.Contains(strip, []byte(want)) {
 			t.Errorf("the strip rule is missing %q", want)
 		}
@@ -2743,27 +2705,18 @@ func TestTheTopBarIsUsableOnANarrowScreen(t *testing.T) {
 		t.Fatal("there is no narrow-screen layout for the top bar")
 	}
 
-	// The strip gets its own row. Sharing the first one, it shrinks to whatever the title
-	// leaves - forty or fifty pixels, scrolling one chip at a time.
+	// The views get their own row rather than squeezing the title and the stream state.
 	if !bytes.Contains(narrow, []byte("flex: 1 0 100%")) {
-		t.Error("the status strip does not get its own row on a narrow screen")
+		t.Error("the views do not get their own row on a narrow screen")
 	}
 	// And starts at the beginning: centring a row that overflows starts it mid-scroll, hiding
 	// the first chip, which is the tunnel.
 	if !bytes.Contains(narrow, []byte("justify-content: flex-start")) {
 		t.Error("the strip is still centred when it overflows, hiding the first chip")
 	}
-	// The subtitle is a description, not a status; in a sticky bar its vertical cost outweighs
-	// the sentence.
-	if !bytes.Contains(narrow, []byte(".subtitle { display: none; }")) {
-		t.Error("the subtitle still takes vertical space in a sticky bar on a phone")
-	}
-
-	// The wide layout keeps centring, so this is a narrow-screen change rather than a
-	// regression for everyone.
 	wide := regexp.MustCompile(`(?ms)^\.strip \{.*?^\}`).Find(styles)
-	if wide == nil || !bytes.Contains(wide, []byte("justify-content: center")) {
-		t.Error("the wide layout lost its centred strip")
+	if wide == nil {
+		t.Fatal("could not find the .strip rule")
 	}
 	// Horizontal scrolling, not wrapping: a wrapping strip grows a sticky bar into the page.
 	if !bytes.Contains(wide, []byte("overflow-x: auto")) || !bytes.Contains(wide, []byte("flex-wrap: nowrap")) {
@@ -3225,6 +3178,32 @@ func TestARedrawKeepsWhatTheOperatorIsDoing(t *testing.T) {
 	} {
 		if !bytes.Contains(script, []byte(fragment)) {
 			t.Errorf("app.js does not contain %q", fragment)
+		}
+	}
+}
+
+// Single-key shortcuts are for getting around. A key pressed in the wrong window must never
+// switch the server, stop the tunnel or clear anything.
+func TestKeyboardShortcutsOnlyNavigate(t *testing.T) {
+	t.Parallel()
+
+	script, err := assetsFS.ReadFile("assets/app.js")
+	if err != nil {
+		t.Fatal(err)
+	}
+	handler := regexp.MustCompile(`(?s)// Single-key shortcuts\..*?\n\}\);`).Find(script)
+	if handler == nil {
+		t.Fatal("could not find the shortcut handler")
+	}
+	for _, forbidden := range []string{"runAction", "post(", "fetch(", ".click("} {
+		if bytes.Contains(handler, []byte(forbidden)) {
+			t.Errorf("a shortcut calls %q, so a stray key can act on the tunnel", forbidden)
+		}
+	}
+	// Typing in a field, and the browser's own shortcuts, are left alone.
+	for _, guard := range []string{"event.ctrlKey || event.metaKey || event.altKey", "input, select, textarea", "dialog[open]"} {
+		if !bytes.Contains(handler, []byte(guard)) {
+			t.Errorf("the shortcut handler does not check %q", guard)
 		}
 	}
 }

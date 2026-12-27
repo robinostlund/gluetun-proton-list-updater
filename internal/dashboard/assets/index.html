@@ -9,31 +9,29 @@
 </head>
 <body>
   <header class="topbar">
-    <div class="brand">
-      <span class="logo" aria-hidden="true">🛡️</span>
-      <div>
-        <h1>ProtonVPN server selector</h1>
-        <p class="subtitle">Lowest-utilisation server picker for Gluetun</p>
+    <div class="masthead">
+      <h1 class="brand">gluetun<span class="brand-sep">/</span>proton</h1>
+      <!-- Plain links to a fragment, so a view can be bookmarked, opened in a new tab and
+           stepped through with the back button. The slash keeps a view's address from also
+           being an element's id, which the browser would scroll to. -->
+      <nav class="views" aria-label="Views">
+        <a href="#/servers" data-view="servers" aria-current="page"><kbd>1</kbd>Servers</a>
+        <a href="#/services" data-view="services"><kbd>2</kbd>Services</a>
+        <a href="#/activity" data-view="activity"><kbd>3</kbd>Activity</a>
+        <a href="#/settings" data-view="settings"><kbd>4</kbd>Settings</a>
+      </nav>
+      <div class="topbar-right">
+        <span id="activity" class="activity" hidden><span class="spinner"></span><span id="activity-text"></span></span>
+        <span id="stream-state" class="pill" title="Live update stream">connecting…</span>
+        <time id="clock" class="clock" title="UTC, the clock server logs use"></time>
+        <span id="version" class="version"></span>
+        <button id="show-keys" class="small" aria-label="Keyboard shortcuts" title="Keyboard shortcuts">?</button>
       </div>
     </div>
     <!-- In the top bar, which is sticky: "is everything working?" is the question most worth
          being able to answer without scrolling back up. Each chip carries the detail as a
          tooltip. -->
     <section id="status-strip" class="strip" aria-label="Overall status"></section>
-    <div class="topbar-right">
-      <span id="activity" class="activity" hidden><span class="spinner"></span><span id="activity-text"></span></span>
-      <span id="stream-state" class="pill" title="Live update stream">connecting…</span>
-      <span id="version" class="pill"></span>
-    </div>
-    <!-- Plain links to a fragment, so a view can be bookmarked, opened in a new tab and
-         stepped through with the back button. The slash keeps a view's address from also
-         being an element's id, which the browser would scroll to. -->
-    <nav class="views" aria-label="Views">
-      <a href="#/servers" data-view="servers" aria-current="page">Servers</a>
-      <a href="#/services" data-view="services">Services</a>
-      <a href="#/activity" data-view="activity">Activity</a>
-      <a href="#/settings" data-view="settings">Settings</a>
-    </nav>
   </header>
 
   <main>
@@ -43,68 +41,66 @@
 
     <!-- What you came to do: where the tunnel is, where it could be, and the full list. -->
     <div class="view" data-panel="servers">
-      <article class="card card-current">
+      <!-- The tunnel drawn hop by hop, so a break shows where it is. -->
+      <section id="path" class="path" aria-label="Tunnel path"></section>
+
+      <article class="card">
         <h2>Server selection</h2>
         <div class="selection">
-          <div class="selection-column">
-            <h3 class="card-section">Current</h3>
-            <div id="current-name" class="compare-name">unknown</div>
-            <div id="current-where" class="compare-sub"></div>
-            <div id="current-host" class="hostname"></div>
-            <div id="current-tags" class="tags card-tags"></div>
-            <dl class="kv metrics">
-              <div><dt>Load</dt><dd id="current-load">–</dd></div>
-              <div><dt>Latency</dt><dd id="current-rtt">–</dd></div>
-              <div><dt>Score</dt><dd id="current-score">–</dd></div>
-            </dl>
-            <dl class="kv one">
-              <div><dt>Rank</dt><dd id="current-rank">–</dd></div>
-              <div><dt>Identified by</dt><dd id="current-source">–</dd></div>
-              <div><dt>On this server</dt><dd id="current-since">–</dd></div>
-              <div><dt>Forwarded port</dt><dd id="current-port">–</dd></div>
-              <div><dt>Transferred via this server</dt><dd id="current-transferred">–</dd></div>
-              <div><dt>Fastest this stay</dt><dd id="current-throughput">–</dd></div>
-            </dl>
+          <!-- A table, so the two servers are compared along a row and the difference is
+               worked out rather than left to the reader. -->
+          <div class="table-scroll compare-scroll">
+            <table class="compare">
+              <thead>
+                <tr>
+                  <td></td>
+                  <th scope="col">Current
+                    <span id="current-name" class="compare-name">unknown</span>
+                    <span id="current-where" class="compare-sub"></span>
+                    <span id="current-host" class="hostname"></span>
+                    <span id="current-tags" class="tags"></span></th>
+                  <th scope="col">Best candidate
+                    <span id="best-name" class="compare-name">–</span>
+                    <span id="best-where" class="compare-sub"></span>
+                    <span id="best-host" class="hostname"></span>
+                    <span id="best-tags" class="tags"></span></th>
+                  <th scope="col">Change</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="figure"><th scope="row">Load</th><td id="current-load">–</td><td id="best-load">–</td><td id="delta-load">–</td></tr>
+                <tr class="figure"><th scope="row">Latency</th><td id="current-rtt">–</td><td id="best-rtt">–</td><td id="delta-rtt">–</td></tr>
+                <tr class="figure"><th scope="row">Score</th><td id="current-score">–</td><td id="best-score">–</td><td id="delta-score">–</td></tr>
+                <tr><th scope="row">Rank</th><td id="current-rank">–</td><td id="best-rank">–</td><td></td></tr>
+                <tr><th scope="row">Transferred via this server</th><td id="current-transferred">–</td><td id="best-transferred">–</td><td></td></tr>
+              </tbody>
+            </table>
           </div>
 
-          <div class="selection-column">
-            <h3 class="card-section">Best candidate</h3>
-            <div id="best-name" class="compare-name">–</div>
-            <div id="best-where" class="compare-sub"></div>
-            <div id="best-host" class="hostname"></div>
-            <div id="best-tags" class="tags card-tags"></div>
-            <dl class="kv metrics">
-              <div><dt>Load</dt><dd id="best-load">–</dd></div>
-              <div><dt>Latency</dt><dd id="best-rtt">–</dd></div>
-              <div><dt>Score</dt><dd id="best-score">–</dd></div>
-            </dl>
-            <dl class="kv one">
-              <div><dt>Rank</dt><dd id="best-rank">–</dd></div>
-              <div><dt>Transferred via this server</dt><dd id="best-transferred">–</dd></div>
-            </dl>
-          </div>
-
-          <div class="selection-column">
+          <div class="decision">
             <h3 class="card-section">Decision</h3>
-            <dl class="kv verdict">
-              <div><dt>Outcome</dt><dd id="best-decision" class="prose">–</dd></div>
-            </dl>
-            <dl class="kv one">
+            <p id="best-decision" class="verdict">–</p>
+            <dl class="rows">
               <div><dt>Improvement</dt><dd id="improvement">–</dd></div>
               <div><dt>Min improvement</dt><dd id="best-min-improvement">–</dd></div>
               <div><dt>Auto switch</dt><dd id="best-auto">–</dd></div>
               <div><dt>Cooldown</dt><dd id="best-cooldown">–</dd></div>
               <div><dt>Restricted to</dt><dd id="best-restriction">–</dd></div>
             </dl>
+            <h3 class="card-section">This stay</h3>
+            <dl class="rows">
+              <div><dt>On this server</dt><dd id="current-since">–</dd></div>
+              <div><dt>Identified by</dt><dd id="current-source">–</dd></div>
+              <div><dt>Forwarded port</dt><dd id="current-port">–</dd></div>
+              <div><dt>Fastest this stay</dt><dd id="current-throughput">–</dd></div>
+            </dl>
           </div>
         </div>
 
-        <!-- The controls that act on this decision, in the card that shows it. A shared
-             Controls panel meant every button sat away from the state it changed, and gave
-             no clue which integration each one talked to. -->
+        <!-- The controls that act on this decision, in the card that shows it. -->
         <div class="band">
           <h3 class="card-section">Controls</h3>
-          <div class="toolbar inline">
+          <div class="toolbar">
             <button data-action="/api/reconnect" class="control"
                     title="Switch to the best candidate now, ignoring the cooldown and the improvement threshold. An explicit instruction is never deferred by a transfer. Does nothing if the tunnel is already on the best server.">Reconnect to best</button>
             <button data-action="/api/evaluate" class="control"
@@ -117,17 +113,36 @@
         </div>
       </article>
 
-    <section class="panel">
-      <div class="panel-head">
-        <h2>Candidates <span id="candidates-shown" class="muted"></span>
-          <span id="candidates-freshness" class="freshness"></span></h2>
-        <div class="panel-actions">
-          <input type="search" id="filter" aria-label="Filter candidates" placeholder="Filter by server, country or city…" autocomplete="off">
-          <button id="toggle-candidates" class="small" data-collapse="candidates-body">Hide</button>
-        </div>
+      <div class="plots">
+        <!-- Every probed candidate by the two things that decide the ranking. -->
+        <section class="panel">
+          <div class="panel-head">
+            <h2>Load against latency</h2>
+            <span id="field-count" class="muted"></span>
+          </div>
+          <div id="field" class="plot"></div>
+        </section>
+        <section id="traffic-panel" class="panel" hidden>
+          <div class="panel-head">
+            <h2>qBittorrent traffic</h2>
+            <span id="traffic-now" class="traffic-now"></span>
+          </div>
+          <div id="traffic" class="plot"></div>
+        </section>
       </div>
-      <div id="candidates-body" class="table-scroll">
-        <table id="candidates">
+
+      <section class="panel">
+        <div class="panel-head">
+          <h2>Candidates <span id="candidates-shown" class="muted"></span>
+            <span id="candidates-freshness" class="freshness"></span></h2>
+          <div class="panel-actions">
+            <span class="legend"><b class="code code-active">&gt;</b> in use <b class="code code-best">*</b> best <b class="code code-blocked">x</b> cannot use</span>
+            <input type="search" id="filter" data-search aria-label="Filter candidates" placeholder="Server, country or city" autocomplete="off">
+            <button id="toggle-candidates" class="small" data-collapse="candidates-body">Hide</button>
+          </div>
+        </div>
+        <div id="candidates-body" class="table-scroll">
+          <table id="candidates">
           <thead>
             <tr>
               <th class="num" data-sort="rank" tabindex="0">#</th>
@@ -142,10 +157,10 @@
               <th class="right">Action</th>
             </tr>
           </thead>
-          <tbody></tbody>
-        </table>
-      </div>
-    </section>
+            <tbody></tbody>
+          </table>
+        </div>
+      </section>
     </div>
 
     <!-- The three things this tool talks to, side by side. -->
@@ -204,7 +219,7 @@
              decision and never starts it behind the operator's back. -->
         <div class="band">
           <h3 class="card-section">Controls</h3>
-          <div class="toolbar inline">
+          <div class="toolbar">
             <button data-action="/api/gluetun/refresh" class="control"
                     title="Re-read Gluetun's status, settings and exit address now, instead of waiting for the next health check. Talks only to Gluetun.">Refresh</button>
             <button data-action="/api/servers/write" class="control"
@@ -261,7 +276,7 @@
         <div class="band">
           <h3 class="card-section">Why is a server missing?</h3>
           <form id="explain-form">
-            <input type="search" id="explain-query" aria-label="Server to look up" placeholder="Why is SE#444 missing?" autocomplete="off">
+            <input type="search" id="explain-query" data-search aria-label="Server to look up" placeholder="Why is SE#444 missing?" autocomplete="off">
             <button type="submit" class="small">Explain</button>
           </form>
           <div id="explain-result"></div>
@@ -272,7 +287,7 @@
              someone wanted the cheap one. -->
         <div class="band">
           <h3 class="card-section">Controls</h3>
-          <div class="toolbar inline">
+          <div class="toolbar">
             <button data-action="/api/refresh" class="control"
                     title="Fetch the full logical server list from Proton. Several megabytes; Proton changes it about twice a day.">Refresh server list</button>
             <button data-action="/api/loads" class="control"
@@ -326,7 +341,7 @@
         </div>
         <div class="band">
           <h3 class="card-section">Controls</h3>
-          <div class="toolbar inline">
+          <div class="toolbar">
             <button data-action="/api/qbittorrent/refresh" class="control"
                     title="Read the current rates and port settings from qBittorrent now, instead of waiting for the next poll.">Refresh</button>
           </div>
@@ -355,7 +370,10 @@
     <section class="panel">
       <div class="panel-head">
         <h2>Recent activity</h2>
-        <button id="clear-logs" class="small" title="Empty the log this page reads. The container's own log stream is untouched.">Clear</button>
+        <div class="panel-actions">
+          <input type="search" id="log-filter" data-search aria-label="Filter the log" placeholder="Text or level" autocomplete="off">
+          <button id="clear-logs" class="small" title="Empty the log this page reads. The container's own log stream is untouched.">Clear</button>
+        </div>
       </div>
       <ol id="logs" class="logs"></ol>
     </section>
@@ -365,6 +383,9 @@
     <section class="panel">
       <div class="panel-head">
         <h2>Updater settings <span class="muted">how this container is configured</span></h2>
+        <div class="panel-actions">
+          <input type="search" id="settings-filter" data-search aria-label="Filter settings" placeholder="Variable or value" autocomplete="off">
+        </div>
       </div>
       <div id="settings" class="settings"></div>
     </section>
@@ -452,6 +473,22 @@
         <div><dt>Last carried traffic</dt><dd id="modal-stat-last-transfer">–</dd></div>
       </dl>
     </div>
+  </dialog>
+
+  <!-- None of these can move or stop the tunnel: a stray key press must never do that. -->
+  <dialog id="keys">
+    <div class="modal-head">
+      <h2>Keyboard shortcuts</h2>
+      <button id="keys-close" class="small" autofocus>Close</button>
+    </div>
+    <dl class="rows">
+      <div><dt>Open a view</dt><dd><kbd>1</kbd> to <kbd>4</kbd></dd></div>
+      <div><dt>Filter this view</dt><dd><kbd>/</kbd></dd></div>
+      <div><dt>Next, previous candidate</dt><dd><kbd>j</kbd> <kbd>k</kbd></dd></div>
+      <div><dt>Open the selected candidate</dt><dd><kbd>Enter</kbd></dd></div>
+      <div><dt>Leave a field, close a panel</dt><dd><kbd>Esc</kbd></dd></div>
+      <div><dt>This list</dt><dd><kbd>?</kbd></dd></div>
+    </dl>
   </dialog>
 
   <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
