@@ -760,7 +760,7 @@ function renderPath() {
     node('Gluetun', gluetun.reachable ? (gluetun.status || 'unknown') : 'unreachable',
       [(gluetun.tunnel_ipv4 || [])[0], gluetun.version], up ? 'up' : 'down'),
     link(gluetun.vpn_type || 'tunnel',
-      current && current.rtt_known ? `${current.rtt_ms} ms` : 'latency not probed', state(up), flowing),
+      current && current.rtt_known ? `${current.rtt_ms} ms` : 'not probed', state(up), flowing),
     node('Proton server', current ? current.server_name : 'unknown',
       current ? [current.entry_ip, `${current.city || current.country}, load ${current.load}%`]
         : ['not identified yet'], state(up && current)),
