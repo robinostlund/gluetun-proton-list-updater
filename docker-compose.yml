@@ -2,15 +2,18 @@ services:
   gluetun:
     # v3.41.3 is the oldest supported release. Do not use v3.41.2: it has a port
     # forwarding deadlock that hangs the VPN loop on "stopping", so this tool's
-    # switch requests time out and the tunnel never comes back. v3.41.3 is a
-    # one-commit hotfix for exactly that.
+    # switch requests time out and the tunnel never comes back.
+    #
+    # v3.41.4 is recommended over v3.41.3, which lowercases
+    # UPDATER_PROTONVPN_PASSWORD and so cannot log in to Proton with a password
+    # containing capitals.
     #
     # Pinned deliberately rather than tracking :latest. The two differ in where
-    # Gluetun keeps server data - v3.41.3 uses /gluetun/servers.json, current
+    # Gluetun keeps server data - v3.41.4 uses /gluetun/servers.json, current
     # master uses /gluetun/servers/ - and moving between them leaves artefacts of
     # the other layout behind on the volume. Both are handled, but a pinned
     # version is one less thing changing underneath the sidecar.
-    image: qmcgaw/gluetun:v3.41.3
+    image: qmcgaw/gluetun:v3.41.4
     container_name: gluetun
     cap_add:
       - NET_ADMIN
@@ -65,6 +68,9 @@ services:
       # a container restart. They are the same Proton credentials as below.
       UPDATER_PROTONVPN_EMAIL: ${PROTON_USERNAME}
       UPDATER_PROTONVPN_PASSWORD: ${PROTON_PASSWORD}
+      # Only needed when the account uses two-factor authentication. Read by
+      # Gluetun v3.41.4 and later.
+      UPDATER_PROTONVPN_TOTP_SECRET: ${PROTON_TOTP_SECRET:-}
 
       PORT_FORWARD_ONLY: "on"
       VPN_PORT_FORWARDING: "on"

@@ -424,6 +424,11 @@ func (c *Client) PinServer(ctx context.Context, target PinTarget) (outcome strin
 	// not) leaves nothing matching, and Gluetun's VPN loop crashes rather than
 	// connecting. The operator's intent is honoured on our side instead, by only
 	// ever choosing servers that satisfy what Gluetun asked for.
+	//
+	// multi_hop_only is left out on purpose. It is a Surfshark filter that Gluetun
+	// refuses to start with for ProtonVPN, so there is never one to clear - and
+	// Gluetun after v3.41.4 has removed the field and answers 400 to a body
+	// containing a field it does not know, which would refuse every pin.
 	no := false
 	selection := &ServerSelection{
 		Hostnames:       []string{target.Hostname},
@@ -433,7 +438,6 @@ func (c *Client) PinServer(ctx context.Context, target PinTarget) (outcome strin
 		StreamOnly:      &no,
 		FreeOnly:        &no,
 		PremiumOnly:     &no,
-		MultiHopOnly:    &no,
 		OwnedOnly:       &no,
 	}
 	if target.Country != "" {

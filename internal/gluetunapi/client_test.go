@@ -98,7 +98,7 @@ func TestPinHostnameSendsMinimalPatch(t *testing.T) {
 	// hostname is already the most specific selection possible.
 	for _, flag := range []string{
 		"port_forward_only", "secure_core_only", "tor_only", "stream_only",
-		"free_only", "premium_only", "multi_hop_only", "owned_only",
+		"free_only", "premium_only", "owned_only",
 	} {
 		value, present := selection[flag]
 		if !present {
@@ -110,9 +110,14 @@ func TestPinHostnameSendsMinimalPatch(t *testing.T) {
 		}
 	}
 
+	// Gluetun after v3.41.4 has no such field and refuses a body that contains it.
+	if _, present := selection["multi_hop_only"]; present {
+		t.Error("multi_hop_only is sent; current Gluetun answers 400 to it, refusing every pin")
+	}
+
 	// Still nothing beyond the server selection: the patch must not disturb any
 	// other Gluetun setting.
-	const wantSelectionFields = 3 + 8 // hostname, country, city + the cleared flags
+	const wantSelectionFields = 3 + 7 // hostname, country, city + the cleared flags
 	if len(body) != 1 || len(provider) != 1 || len(selection) != wantSelectionFields {
 		t.Errorf("patch carries unexpected fields: %v", body)
 	}

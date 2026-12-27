@@ -91,13 +91,13 @@ Dashboard: <http://localhost:8080> — log in as `admin` with the `DASHBOARD_PAS
 
 | Component | Minimum | Recommended | Why |
 |---|---|---|---|
-| **Gluetun** | `v3.41.3` | `v3.41.3` or `latest` (both tested) | `v3.41.3` is the oldest release supported. **Avoid `v3.41.2` specifically:** it has a port-forwarding deadlock that hangs the VPN loop on `stopping`, so every switch request from here times out and the tunnel never returns — `v3.41.3` is a one-commit hotfix for it. Earlier versions than that are not tested and not supported: they lack `secure_core`/`tor` in their server model (added in `v3.39.0`), so Gluetun cannot filter on those at all. Both **storage layouts** are supported and detected automatically — see below. |
+| **Gluetun** | `v3.41.3` | `v3.41.4` (`latest` is tested too) | `v3.41.3` is the oldest release supported. **Avoid `v3.41.2` specifically:** it has a port-forwarding deadlock that hangs the VPN loop on `stopping`, so every switch request from here times out and the tunnel never returns — `v3.41.3` is a one-commit hotfix for it. `v3.41.4` is recommended because `v3.41.3` lowercases `UPDATER_PROTONVPN_PASSWORD`, so Gluetun cannot refresh its own server list with a password containing capitals. Versions before `v3.41.3` are not tested and not supported: they lack `secure_core`/`tor` in their server model (added in `v3.39.0`), so Gluetun cannot filter on those at all. Both **storage layouts** are supported and detected automatically — see below. |
 | **Gluetun setting** | `STORAGE_SERVERS_ENABLED=yes` | (the default) | With server storage off, Gluetun keeps no server data on disk and reads none, so the curated list written here is ignored. |
 | **Proton account** | paid | paid | Proton's server list has required authentication since 2025 — an unauthenticated `/vpn/v1/logicals` answers `401`. There is no credential-free mode. |
 | **Docker Engine** | `20.10` | `24+` | `docker compose` v2 syntax; multi-arch images are `linux/amd64` and `linux/arm64`. |
 | **Go** (only to build from source) | `1.27.5` | `1.27.5` | Older 1.27 and earlier toolchains have known vulnerabilities in the standard library. Go downloads the right toolchain by itself unless `GOTOOLCHAIN=local` is set. |
 
-Verified against Gluetun `v3.41.3` and `latest` by integration tests that run against a
+Verified against Gluetun `v3.41.3`, `v3.41.4` and `latest` by integration tests that run against a
 real Gluetun container — see [Development](#development). The ProtonVPN schema version has been `4`
 throughout, and is detected at runtime regardless.
 
@@ -107,7 +107,7 @@ This is worth knowing, because getting it wrong is invisible:
 
 | Gluetun | Layout | What it reads |
 |---|---|---|
-| up to `v3.41.3` | **legacy** | one fat file, `/gluetun/servers.json` |
+| up to `v3.41.4` | **legacy** | one fat file, `/gluetun/servers.json` |
 | current `master` / `:latest` | **directory** | `/gluetun/servers/` with `manifest.json` plus one file per provider, e.g. `/gluetun/servers/protonvpn.json` |
 
 A Gluetun using the directory layout reads the legacy file **only when
@@ -970,7 +970,8 @@ The tool handles that in three escalating steps:
    in-memory list — new hostnames then become selectable **without restarting the container**. It
    requires `UPDATER_PROTONVPN_EMAIL` and `UPDATER_PROTONVPN_PASSWORD` on the Gluetun container
    (the same Proton credentials); without them Gluetun logs `credentials missing` and skips the
-   update, and the tool falls through to step 3.
+   update, and the tool falls through to step 3. An account with two-factor authentication also
+   needs `UPDATER_PROTONVPN_TOTP_SECRET`, which Gluetun reads from `v3.41.4` on.
 3. **Say so plainly.** The dashboard raises a *"Gluetun is running an older server list — restart
    it"* banner, naming the fix rather than failing silently.
 
@@ -1030,7 +1031,7 @@ secrets. Configuration is validated at startup and **all** problems are reported
 
 | Variable | Default | Description |
 |---|---|---|
-| `GLUETUN_SERVERS_FILE` | `/gluetun/servers.json` | Gluetun's **legacy** fat file (used by v3.41.3 and earlier) |
+| `GLUETUN_SERVERS_FILE` | `/gluetun/servers.json` | Gluetun's **legacy** fat file (used by v3.41.4 and earlier) |
 | `GLUETUN_SERVERS_DIR` | `/gluetun/servers` | Gluetun's **directory** layout (current versions). Which one is used is detected automatically |
 | `GLUETUN_SERVERS_PREFERRED` | `true` | Set Gluetun's `preferred` flag, making it use our list regardless of timestamps |
 | `GLUETUN_SERVERS_WRITE_MODE` | `update` | `update` keeps other providers' sections, `replace` writes only ProtonVPN, `none` disables writing |
@@ -1233,7 +1234,7 @@ what is being tested is Gluetun's API contract: that a hostname pin is accepted 
 an unknown hostname is a distinguishable `400`, that a cross-country pin does not crash the VPN
 loop, that stop/start works, and that the updater endpoint exists. A fake can only confirm that the
 code matches the author's understanding of the API; this confirms the understanding. Point it at
-another version with `make integration GLUETUN_VERSION=latest`. CI runs both that and `v3.41.3`.
+another version with `make integration GLUETUN_VERSION=latest`. CI runs that, `v3.41.4` and `v3.41.3`.
 
 Dependabot opens weekly pull requests for the Go modules, the Docker base images, the Gluetun version
 in the compose file and the GitHub Actions.
@@ -1340,7 +1341,7 @@ here. Two causes, in order of likelihood:
 2. **The data was written in the layout Gluetun is not reading.** If the reported choice count is
    only a few hundred while the dashboard shows thousands of servers written, this is it. Check the
    `Servers written to` row in *Gluetun's own view* against the layout the running Gluetun uses —
-   `v3.41.3` reads `/gluetun/servers.json`, `:latest` reads `/gluetun/servers/protonvpn.json`. Both
+   `v3.41.4` and earlier read `/gluetun/servers.json`, `:latest` reads `/gluetun/servers/protonvpn.json`. Both
    are written whenever the layout is ambiguous, so this should not happen; if it does, please open
    an issue with that row and the Gluetun version.
 
