@@ -342,6 +342,20 @@ function renderStatusStrip() {
       running ? '' : 'The tunnel is not running, so it cannot be moved.');
   }
 
+  // Second, because the strip scrolls sideways on a narrow window and whatever is last is
+  // out of sight there. Whether it is on always shows, also while a transfer holds it back;
+  // when it is off there is nothing to hold back.
+  if (!selection.auto_switch) {
+    chip('Auto switch', 'off', 'warn',
+      'The tunnel only moves when you ask it to.', 'servers');
+  } else if (transfer.busy) {
+    chip('Auto switch', 'on, waiting', 'warn',
+      `A transfer is in progress${transfer.deferred_for ? ` (${transfer.deferred_for})` : ''}, `
+      + 'so automatic switching is deferred.', 'servers');
+  } else {
+    chip('Auto switch', 'on', 'good', selection.explanation || '', 'servers');
+  }
+
   chip('ProtonVPN', proton.last_fetch_error ? 'error' : proton.logged_in ? 'signed in' : 'signed out',
     proton.last_fetch_error ? 'bad' : proton.logged_in ? 'good' : 'warn',
     proton.last_fetch_error || (proton.from_cache ? 'Using the cached server list.' : ''));
@@ -359,8 +373,7 @@ function renderStatusStrip() {
       verdict === 'working' ? 'good' : verdict === 'unknown' || verdict === 'not requested' ? 'warn' : 'bad',
       transfer.port_forwarding_detail || '');
 
-    // The live rates, immediately before the switching verdict they explain: cause, then
-    // effect.
+    // The live rates.
     //
     // "Transfer" rather than "Bandwidth": bandwidth is capacity, and calling 11 MB/s the
     // bandwidth of a link that could do ten times that is simply wrong. It is also the word
@@ -370,10 +383,10 @@ function renderStatusStrip() {
     // - is shorter and relies on the reader knowing that down comes first; in a bar this
     // small there is room to just say it.
     //
-    // Deliberately uncoloured. These are instantaneous and the verdict beside them is decided
+    // Deliberately uncoloured. These are instantaneous and the switching verdict is decided
     // on the windowed average, so colouring them against the threshold would have them
     // disagree with it every time traffic dips between pieces - which is exactly what
-    // averaging exists to absorb. The chip beside them carries the verdict; the tooltip
+    // averaging exists to absorb. The switching chip carries the verdict; the tooltip
     // carries the average that produced it.
     const down = transfer.download_speed || 0;
     const up = transfer.upload_speed || 0;
@@ -393,8 +406,8 @@ function renderStatusStrip() {
       detail.push(`Measured by ${transfer.source}.`);
     }
     if (!transfer.reachable && transfer.has_reading) {
-      detail.push('qBittorrent is not answering, so this is the last reading taken - which is '
-        + 'what keeps deferring switches until it answers again.');
+      detail.push('qBittorrent is not answering, so this is the last reading taken. '
+        + (transfer.busy ? 'It holds switches back for now.' : 'It does not hold switches back.'));
     }
     // Built here rather than through chip(), because this is the one chip whose value has
     // internal structure: two directions that are easier to tell apart by colour than by
@@ -402,7 +415,7 @@ function renderStatusStrip() {
     //
     // The border says whether anything is flowing at all - green when it is, plain when idle.
     // That is a state, not a verdict, so unlike colouring against the threshold it cannot
-    // contradict the switching chip beside it: presence and magnitude are different questions,
+    // contradict the switching chip: presence and magnitude are different questions,
     // and only magnitude is averaged.
     //
     // "idle" rather than "0 bit/s down · 0 bit/s up", which is a lot of characters to say
@@ -416,17 +429,6 @@ function renderStatusStrip() {
       : '<b>idle</b>';
     chips.push(`<a href="#/services" class="chip chip-${level}" title="${escapeHTML(detail.join(' '))}">`
       + `<span class="chip-label">Transfer</span>${value}</a>`);
-  }
-
-  // What the engine will actually do, which is the question behind all of the above.
-  if (transfer.busy) {
-    chip('Switching', 'on hold', 'warn',
-      `A transfer is in progress${transfer.deferred_for ? ` (${transfer.deferred_for})` : ''}, `
-      + 'so automatic switching is deferred.', 'servers');
-  } else if (!selection.auto_switch) {
-    chip('Switching', 'manual only', 'warn', 'Automatic switching is turned off.', 'servers');
-  } else {
-    chip('Switching', 'automatic', 'good', selection.explanation || '', 'servers');
   }
 
   // Updated in place. The rates change on almost every snapshot, and replacing the links
@@ -555,10 +557,17 @@ function renderCurrent() {
   const current = snapshot.selection.current;
   const gluetun = snapshot.gluetun;
 
+  // Gluetun forgets the selected server when it restarts, and does not say which one it chose
+  // instead. Why nothing has been picked yet, if nothing has, is under Decision.
+  const lost = !current && snapshot.selection.selection_lost;
+
   text('current-name', current ? current.server_name : 'unknown');
   text('current-where', current
     ? `${current.country}${current.city ? ' · ' + current.city : ''}`
-    : 'No server identified yet');
+    : !lost ? 'No server identified yet'
+      : 'Gluetun dropped the selected server, most likely by restarting. '
+        + (snapshot.selection.auto_switch ? 'A new one will be selected.'
+          : 'Automatic switching is off, so use Reconnect to best.'));
   text('current-host', current ? current.hostname : '');
   el('current-tags').innerHTML = current ? featureTags(current) : '';
   el('current-load').innerHTML = current ? loadCell(current.load) : '–';
@@ -766,7 +775,7 @@ function renderPath() {
       current && current.rtt_known ? `${current.rtt_ms} ms` : 'not probed', state(up), flowing),
     node('Proton server', current ? current.server_name : 'unknown',
       current ? [current.entry_ip, `${current.city || current.country}, load ${current.load}%`]
-        : ['not identified yet'], state(up && current)),
+        : [snapshot.selection.selection_lost ? 'selection dropped' : 'not identified yet'], state(up && current)),
     link('exit', exitKnown && !exitLive ? 'last seen' : '', state(exitLive), flowing && exitLive),
     node('Public address', exit.ip || 'not reported', [place, exit.organization],
       state(exitLive)),

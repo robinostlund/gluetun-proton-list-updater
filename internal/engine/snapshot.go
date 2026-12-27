@@ -200,7 +200,11 @@ type SelectionStatus struct {
 	Current *CandidateView `json:"current"`
 	// CurrentSource explains how Current was determined: "pinned", "public-ip"
 	// or "unknown".
-	CurrentSource string         `json:"current_source"`
+	CurrentSource string `json:"current_source"`
+	// SelectionLost is set from when Gluetun is found to have dropped the server this
+	// tool selected, which a restart does, until the current server is known again. It is
+	// what lets the dashboard explain an unknown server instead of only reporting it.
+	SelectionLost bool           `json:"selection_lost"`
 	Best          *CandidateView `json:"best"`
 	// Improvement is how much better Best scores than Current; positive means
 	// switching would help.

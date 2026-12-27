@@ -318,6 +318,13 @@ type QBittorrent struct {
 	// Setting it puts a ceiling on how stale a server choice can become on a
 	// permanently busy tunnel.
 	MaxDefer time.Duration
+	// StaleAfter is how long the last known rates keep holding switches back once
+	// qBittorrent has stopped answering. Zero means for as long as it is silent.
+	//
+	// Bounded by default, unlike MaxDefer: that one is about a transfer that is known to be
+	// running, this one about a memory of one. Without it, a qBittorrent that went away
+	// mid-download would block automatic switching until it came back.
+	StaleAfter time.Duration
 }
 
 // Enabled reports whether transfer-rate awareness is configured.
@@ -429,6 +436,7 @@ func Load() (cfg Config, err error) {
 		BusyUpload:     r.megabits("SWITCHING_BUSY_UPLOAD", 8),
 		BusyWindow:     r.duration("SWITCHING_BUSY_WINDOW", 5*time.Minute),
 		MaxDefer:       r.duration("SWITCHING_BUSY_MAX_DEFER", 0),
+		StaleAfter:     r.duration("SWITCHING_BUSY_STALE_AFTER", 10*time.Minute),
 	}
 
 	cfg.Dashboard = Dashboard{

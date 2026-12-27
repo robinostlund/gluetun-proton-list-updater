@@ -316,9 +316,11 @@ opens one and `?` lists them all. No shortcut can switch, stop or clear anything
 else:
 
 ```
-Tunnel running | ProtonVPN signed in | Server data written | qBittorrent connected
-Port forwarding working | Switching automatic
+Tunnel running | Auto switch on | ProtonVPN signed in | Server data written
+qBittorrent connected | Port forwarding working | Transfer idle
 ```
+
+**Auto switch** reads `on`, `off`, or `on, waiting` while a transfer holds a switch back.
 
 Every chip states its value in words as well as colour, and carries the detail on hover — a bad chip
 explains itself without hunting for the card, and clicking it opens the view that has the detail. They are derived from the same snapshot the cards use,
@@ -367,6 +369,11 @@ and the next evaluation re-selects and re-pins. This shipped wrong once: the rem
 returned whenever nothing else matched, so after a Gluetun restart the dashboard named the wrong
 server, transfer figures were credited to it, and selection saw nothing to fix because its own choice
 looked current. A warning names the server it has forgotten and why.
+
+A new server is selected at the next health check (`GLUETUN_HEALTH_INTERVAL`, 30 seconds by default)
+rather than at the next scheduled evaluation. The usual limits still apply, so an active transfer or
+the minimum interval between switches can delay it. Until then the dashboard says that Gluetun dropped
+the selection.
 
 **Gluetun** — the tunnel, its exit address, the server data written for it, and what Gluetun's own
 control server reports, in one place. It also carries **controls for Gluetun's own loops** — start
@@ -686,6 +693,11 @@ choice can become on a permanently busy tunnel.
 The last known rates are kept and **keep deferring switches**, marked as a stale reading on the
 dashboard. This is deliberate: treating "I could not find out" as "nothing is happening" would
 interrupt exactly the transfer the feature exists to protect.
+
+It ends after `SWITCHING_BUSY_STALE_AFTER` (`10m`), counted from the last reading. A transfer seen
+seconds ago is probably still running; one seen an hour ago says little, and without a limit a
+qBittorrent that went away mid-download would block automatic switching until it came back. Set it to
+`0` for no limit.
 
 "Never answered" is split by how long that has been true, because the two cases want opposite
 answers:
@@ -1048,6 +1060,7 @@ secrets. Configuration is validated at startup and **all** problems are reported
 | `SWITCHING_BUSY_UPLOAD` | `8` | **Mbit/s.** Defer automatic switching at or above this upload rate. `0` disables this trigger. |
 | `SWITCHING_BUSY_WINDOW` | `5m` | Average the rates over this period before comparing them. `0` uses the latest reading alone. |
 | `SWITCHING_BUSY_MAX_DEFER` | unset | Cap on how long a transfer may defer switching. Unset means indefinitely. |
+| `SWITCHING_BUSY_STALE_AFTER` | `10m` | How long the last known rates keep deferring once qBittorrent stops answering. `0` means until it answers again. |
 
 ### Server list output
 

@@ -511,7 +511,7 @@ func (e *Engine) checkGluetun(ctx context.Context) {
 
 	// Before anything else reads the current server: if Gluetun has restarted, what this
 	// tool remembers selecting is no longer where the tunnel is.
-	e.verifyGluetunPin()
+	lost := e.verifyGluetunPin()
 	e.checkServerDataIsRead()
 
 	if e.Snapshot().Gluetun.ProviderMismatch {
@@ -524,10 +524,21 @@ func (e *Engine) checkGluetun(ctx context.Context) {
 	// after that would leave the tunnel on whatever server Gluetun picked for
 	// itself for up to SWITCHING_EVALUATION_INTERVAL - long enough that the obvious
 	// reaction is to go and press the button by hand.
-	if becameUsable(was, e.Snapshot().Gluetun) && len(e.ranked) > 0 {
-		e.logger.Info("gluetun became usable, evaluating now rather than waiting for the next round",
-			"status", status)
-		e.evaluate(ctx, "gluetun became usable", false)
+	//
+	// A lost selection means the same thing, and is the only sign of a restart quick
+	// enough to fall between two health checks. evaluate still applies every guard, so
+	// neither trigger can interrupt a transfer or beat the minimum interval.
+	trigger := ""
+	switch {
+	case becameUsable(was, e.Snapshot().Gluetun):
+		trigger = "gluetun became usable"
+	case lost:
+		trigger = "gluetun lost the selected server"
+	}
+	if trigger != "" && len(e.ranked) > 0 {
+		e.logger.Info("evaluating now rather than waiting for the next round",
+			"trigger", trigger, "status", status)
+		e.evaluate(ctx, trigger, false)
 	}
 }
 
@@ -761,22 +772,24 @@ func (e *Engine) currentHostname() (hostname, source string) {
 //
 // Only meaningful in the mode that pins a hostname: the others never ask Gluetun for a
 // specific server, so there is nothing to verify against.
-func (e *Engine) verifyGluetunPin() {
+//
+// It reports true once per lost selection, because the selection is forgotten here.
+func (e *Engine) verifyGluetunPin() (lost bool) {
 	if e.cfg.Switch.Mode != config.ReconnectSettings {
-		return
+		return false
 	}
 	remembered := e.state.snapshot().PinnedHostname
 	if remembered == "" {
-		return
+		return false
 	}
 	snapshot := e.Snapshot()
 	// Unreadable settings prove nothing either way, and treating silence as disagreement
 	// would discard a perfectly good pin every time the control server hiccuped.
 	if !snapshot.Gluetun.SettingsReadable {
-		return
+		return false
 	}
 	if slices.Contains(snapshot.Gluetun.Selection["hostnames"], remembered) {
-		return
+		return false
 	}
 
 	e.logger.Warn("gluetun is no longer using the server this tool selected",
@@ -799,7 +812,11 @@ func (e *Engine) verifyGluetunPin() {
 	// rejections would make this tool skip its best candidates for no reason, and the
 	// "restart Gluetun" advice would have been followed and then ignored.
 	e.forgetGluetunHostnames()
-	e.mutateSnapshot(func(snapshot *Snapshot) { snapshot.Selection.NeedsGluetunRestart = false })
+	e.mutateSnapshot(func(snapshot *Snapshot) {
+		snapshot.Selection.NeedsGluetunRestart = false
+		snapshot.Selection.SelectionLost = true
+	})
+	return true
 }
 
 // lookupCandidate finds a candidate by hostname in either set.
