@@ -292,19 +292,32 @@ Four views, with the status strip and any warnings above all of them:
 
 | View | What it holds |
 |---|---|
-| **Servers** | The current server, the best candidate and the decision between them, then the full candidate table |
+| **Servers** | The tunnel drawn hop by hop, the current server against the best candidate, load plotted against latency, live traffic, then the full candidate table |
 | **Services** | One card each for Gluetun, ProtonVPN and qBittorrent |
 | **Activity** | Switch history and the live log |
 | **Settings** | Every configuration variable as it resolved |
 
 Each has its own address (`/#/services`), so it can be bookmarked and the back button works.
 
+**Tunnel path.** Gluetun, the Proton server, the public address and the forwarded port, with what is
+measured on each stretch between them. When the tunnel is down the links are broken; a stretch with
+nothing to report, such as a port nobody asked for, is grey.
+
+**Load against latency.** The probed servers from the table below, and the one in use wherever it ranks;
+best is towards the bottom left. Click a dot for its details. Servers outside `LATENCY_TOP_N` have no latency to be placed at, so they are counted instead.
+
+**qBittorrent traffic.** Download above the line and upload below it, for up to 30 minutes. The tool
+stores no series, so the plot starts when the page is opened.
+
+**Keyboard.** `1` to `4` open a view, `/` filters it, `j` and `k` move through the candidates, `Enter`
+opens one and `?` lists them all. No shortcut can switch, stop or clear anything.
+
 **Status strip.** One line at the top answering *"is everything working?"* without reading anything
 else:
 
 ```
-TUNNEL running   PROTONVPN signed in   SERVER DATA written   QBITTORRENT connected
-PORT FORWARDING working   SWITCHING automatic
+Tunnel running | ProtonVPN signed in | Server data written | qBittorrent connected
+Port forwarding working | Switching automatic
 ```
 
 Every chip states its value in words as well as colour, and carries the detail on hover — a bad chip
@@ -314,22 +327,20 @@ so the strip can never disagree with the card below it.
 **Server selection** — three columns: the current server, the candidate that would replace it, and
 the decision between them. Current and best carry identical row labels so the two read across.
 
-The current column also answers the two questions a single load figure prompts:
+The card also answers the questions a single load figure prompts:
 
 - **On this server** — how long the tunnel has been where it is, which is the quickest answer to
   "is it flapping?". It reads `unknown` unless this tool made the switch: if Gluetun moved on its
   own, or the tunnel was already up when this container started, the arrival time is genuinely not
   known and a number would be a guess.
-- **Transferred via this server** and **Fastest measured rate** — two different facts, which were
-  briefly one row and read as whichever the reader assumed. The *Best candidate* column shows only
-  the volume: a rate on a server the tunnel is not using would read as a rate it is achieving now.
-- **Measured throughput** — how much data has ever moved through this server. What has been
-  *observed* about it over time, as opposed to what Proton predicts, is in the [candidate detail
-  panel](#clicking-a-candidate): the best and worst load and latency ever seen, the fastest transfer
-  rates, and the running totals.
+- **Change** — what moving to the best candidate would do to load, latency and score. Blank when
+  either server was never measured, since a difference against a guess is not a measurement.
+- **Transferred via this server** and **Fastest this stay** — two different facts. The first is all
+  data ever moved through that server and is shown for both; the second is only for the server in use.
+  What has been *observed* about a server over time is in the [candidate detail
+  panel](#clicking-a-candidate).
 
-The
-**Improvement** row states its own verdict — `0.021 too low, needs 0.100` in red, or `0.180 meets
+The **Improvement** row states its own verdict — `0.021 too low, needs 0.100` in red, or `0.180 meets
 0.100` in green — because that single number decides whether the best candidate is used at all.
 Below it: the **Decision** in the engine's own words (`cooldown active for another 12m`), the
 thresholds behind it, what the selection is **restricted to** (P2P only, and which Gluetun setting
@@ -348,7 +359,7 @@ identified in three ways, in descending order of confidence:
 
 The row answers **how we know**, not **who decided**. This tool chooses the server and pins it;
 Gluetun validating and applying that hostname is what turns the choice into a confirmation. Why a
-particular server was chosen is in the *Decision* column and the switch history.
+particular server was chosen is under *Decision* and the switch history.
 
 The third is deliberately narrow. A readable Gluetun reporting *no* hostname selection **disproves**
 the remembered value rather than merely failing to confirm it — so the current server reads as unknown
@@ -426,7 +437,8 @@ tooltip, and only genuine failures get a line of their own.
 
 - **Load freshness** — the Candidates heading carries `loads 2m ago`, turning amber once a refresh
   has been missed. Ranking is only as good as the utilisation behind it.
-- **Candidate table** — every allowed server ranked, with separate **Country** and **City** columns,
+- **Candidate table** — marked down the edge the way a router lists routes: `>` in use, `*` best, `x`
+  cannot use. Every allowed server ranked, with separate **Country** and **City** columns,
   a load bar, latency, score breakdown (hover the score) and a per-row **Use** button. Servers
   Gluetun's own filters rule out appear at the end in **amber**, with no rank, a `cannot use` tag and
   a disabled button — visible for diagnosis, impossible to select. Click a heading to sort by it, and

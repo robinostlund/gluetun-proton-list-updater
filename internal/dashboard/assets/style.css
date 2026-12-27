@@ -1,181 +1,107 @@
-/* Theme tokens. Dark is the default because this lives next to a terminal, and
-   the light variant follows the operating system preference. */
+/* An operator's console: flat panels, hairlines, figures in a fixed-width face, and colour
+   kept for state. Dark by default because this lives next to a terminal; the light variant
+   follows the operating system preference. */
 :root {
-  --bg: #0f1115;
-  --bg-elevated: #171a21;
-  --bg-inset: #1f232c;
-  --border: #2a2f3a;
-  --text: #e7eaf0;
-  --text-muted: #9aa3b2;
-  --accent: #9d85ff;
-  /* Text on a --good fill. */
-  --on-good: #0f1115;
-  --good: #38c172;
-  --warn: #e0a336;
-  --bad: #f0666a;
-  --radius: 10px;
-  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+  --bg: #0c1217;
+  --bg-elevated: #121a21;
+  --bg-inset: #1a252e;
+  --border: #263540;
+  --text: #dce7ec;
+  --text-muted: #8ea3af;
+  /* Selection, focus and the server in use. */
+  --accent: #58c4f5;
+  /* Receive and transmit, the two directions on every traffic figure. */
+  --rx: #58c4f5;
+  --tx: #f0a95b;
+  /* Text on an --accent fill. */
+  --on-accent: #0c1217;
+  --good: #6fd08c;
+  --warn: #e9b949;
+  --bad: #ff7b6e;
+  --radius: 3px;
+  --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: light) {
   :root {
-    --bg: #f6f7f9;
-    --bg-elevated: #ffffff;
-    --bg-inset: #eef0f4;
-    --border: #d9dde4;
-    --text: #1a1d23;
-    --text-muted: #5d6673;
-    --accent: #5b3df5;
-    --on-good: #ffffff;
-    --good: #177245;
-    --warn: #855c0a;
-    --bad: #c62c31;
+    --bg: #eaeff1;
+    --bg-elevated: #fafcfc;
+    --bg-inset: #e2e9ec;
+    --border: #c3ced4;
+    --text: #14212a;
+    --text-muted: #4c5f6b;
+    --accent: #0b6592;
+    --rx: #0b6592;
+    --tx: #8f4c08;
+    --on-accent: #ffffff;
+    --good: #14683a;
+    --warn: #7a5200;
+    --bad: #b3261e;
     color-scheme: light;
   }
 }
 
 * { box-sizing: border-box; }
 
-/* The hidden attribute has to win.
-   
-   A browser hides [hidden] through its own stylesheet, and any author rule setting display
-   beats it - so `.activity { display: inline-flex }` quietly cancelled `hidden` on the
-   activity indicator, and the spinner span in the top bar span for ever, on an idle tool that
-   was doing nothing. Only that one element had the problem, but the others are one display
-   property away from it, and the rule that prevents the whole class costs a line. */
+/* The hidden attribute has to win: a browser hides [hidden] through its own stylesheet, and
+   any author rule setting display beats it. */
 [hidden] { display: none !important; }
 
 body {
   margin: 0;
   background: var(--bg);
   color: var(--text);
-  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 14px/1.5 var(--sans);
 }
 
-h1, h2 { margin: 0; }
+h1, h2, h3, p { margin: 0; }
+
+/* Drawn inside the box so a scrolling container cannot clip it. */
+:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
 main {
-  max-width: 1400px;
+  max-width: 1480px;
   margin: 0 auto;
-  padding: 20px 20px 60px;
-  display: flex;
-  flex-direction: column;
-  gap: 20px;
+  padding: 16px 20px 60px;
 }
+.view { display: flex; flex-direction: column; gap: 16px; }
 
-/* Top bar */
+kbd {
+  font: 11px/1 var(--mono);
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text-muted);
+}
+code { font-family: var(--mono); font-size: 0.92em; background: var(--bg-inset); padding: 1px 4px; border-radius: var(--radius); }
+
+/* ---------- top bar ---------- */
+
 .topbar {
   position: sticky;
   top: 0;
   z-index: 10;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  flex-wrap: wrap;
-  padding: 12px 20px;
   background: var(--bg-elevated);
   border-bottom: 1px solid var(--border);
 }
-
-.brand { display: flex; align-items: center; gap: 12px; }
-.logo { font-size: 26px; }
-.topbar h1 { font-size: 17px; font-weight: 650; }
-.subtitle { margin: 0; color: var(--text-muted); font-size: 12px; }
-.topbar-right { display: flex; align-items: center; gap: 10px; }
-
-.pill {
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  border: 1px solid var(--border);
-  background: var(--bg-inset);
-  color: var(--text-muted);
-  white-space: nowrap;
-}
-.pill-good { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, var(--border)); }
-.pill-bad { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 40%, var(--border)); }
-
-.activity { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); }
-.spinner {
-  width: 12px; height: 12px;
-  border: 2px solid var(--border);
-  border-top-color: var(--accent);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-@keyframes spin { to { transform: rotate(360deg); } }
-
-/* Status strip: one line answering "is everything working?", in the sticky top bar so the
-   answer survives scrolling.
-
-   Scrolls sideways rather than wrapping: wrapping would grow a sticky bar into the page and
-   eat the viewport, which costs more than it gains. The top bar itself still wraps, so on a
-   narrow screen the strip drops to its own line instead of squeezing the title. */
-.strip {
+.masthead {
   display: flex;
-  flex: 1 1 auto;
-  justify-content: center;
-  flex-wrap: nowrap;
-  gap: 8px;
-  align-items: center;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: thin;
-  /* Room for the scrollbar when one appears, so it does not overlap the chips. */
-  padding-bottom: 2px;
+  align-items: stretch;
+  gap: 8px 28px;
+  padding: 0 20px;
+  min-height: 46px;
 }
-.strip:empty { display: none; }
-.chip {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
-  padding: 5px 11px;
-  border-radius: 999px;
-  border: 1px solid var(--border);
-  background: var(--bg-elevated);
-  font-size: 12px;
-  white-space: nowrap;
-}
-.chip b { font-weight: 600; }
-.chip-label { color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; font-size: 10px; }
-/* The transfer chip. Its border says whether anything is flowing, and the two directions are
-   coloured apart so they can be told at a glance rather than by reading to the end of the word.
+.brand { align-self: center; font: 650 15px var(--mono); white-space: nowrap; }
+.brand-sep { color: var(--accent); padding: 0 1px; }
 
-   Distinct hues rather than two shades of one: download and upload are different quantities,
-   not more and less of the same. Green for down because it is the one a torrent client is
-   usually judged on, the accent for up. Neither is a verdict - the switching chip beside them
-   carries that. */
-.chip-active { border-color: color-mix(in srgb, var(--good) 45%, var(--border)); }
-.chip-active .chip-label { color: var(--good); }
-.chip-idle b { color: var(--text-muted); }
-.chip b { font-variant-numeric: tabular-nums; }
-.rate-down { color: var(--good); }
-.rate-up { color: var(--accent); }
-/* A quiet separator, so the two values read as one measurement rather than two chips. */
-.chip-sep { color: var(--text-muted); opacity: 0.6; }
-.chip-good { border-color: color-mix(in srgb, var(--good) 45%, var(--border)); }
-.chip-good b { color: var(--good); }
-.chip-warn { border-color: color-mix(in srgb, var(--warn) 50%, var(--border)); }
-.chip-warn b { color: var(--warn); }
-.chip-bad { border-color: color-mix(in srgb, var(--bad) 50%, var(--border)); }
-.chip-bad b { color: var(--bad); }
-a.chip { color: inherit; text-decoration: none; }
-a.chip:hover { background: var(--bg-inset); }
-
-/* The views. A row of its own at the foot of the sticky bar, so any view is one click away
-   from anywhere on the page. */
-.views {
-  order: 4;
-  flex: 1 0 100%;
-  display: flex;
-  gap: 4px;
-  margin: 0 0 -12px;
-  overflow-x: auto;
-}
+.views { display: flex; overflow-x: auto; }
 .views a {
-  padding: 8px 14px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 14px;
   color: var(--text-muted);
   text-decoration: none;
   font-weight: 550;
@@ -183,346 +109,321 @@ a.chip:hover { background: var(--bg-inset); }
 }
 .views a:hover { color: var(--text); }
 .views a[aria-current] { color: var(--text); border-bottom-color: var(--accent); }
+.views a[aria-current] kbd { color: var(--accent); border-color: var(--accent); }
 
-.view { display: flex; flex-direction: column; gap: 20px; }
+.topbar-right { display: flex; align-items: center; gap: 14px; margin-left: auto; min-width: 0; }
+.clock, .version { font: 12px var(--mono); color: var(--text-muted); white-space: nowrap; }
+.pill { font: 12px var(--mono); color: var(--text-muted); white-space: nowrap; }
+.pill::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: currentColor; }
+.pill-good { color: var(--good); }
+.pill-bad { color: var(--bad); }
 
-/* Keyboard focus, drawn inside the box so a scrolling container cannot clip it. */
-:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
-
-@media (prefers-reduced-motion: reduce) {
-  .spinner { animation-duration: 4s; }
+.activity { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 360px; font-size: 12px; color: var(--text-muted); }
+#activity-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spinner {
+  flex: none;
+  width: 11px; height: 11px;
+  border: 2px solid var(--border);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
 }
+@keyframes spin { to { transform: rotate(360deg); } }
 
-/* Keeps the search field and the collapse button together in a panel head. */
-.panel-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-/* The per-server explainer form, inside its band. */
-.band form { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
-
-/* Alerts */
-.alerts { display: flex; flex-direction: column; gap: 10px; }
-.alert {
-  padding: 12px 14px;
-  border-radius: var(--radius);
-  border: 1px solid;
+/* The status line: one cell per subsystem, in the sticky bar so the answer survives
+   scrolling. Scrolls sideways rather than wrapping, which would grow the bar into the page. */
+.strip {
   display: flex;
-  gap: 12px;
-  align-items: flex-start;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: none;
+  min-width: 0;
+  padding: 0 20px;
+  border-top: 1px solid var(--border);
+  background: var(--bg);
 }
-.alert-warn { background: color-mix(in srgb, var(--warn) 12%, var(--bg-elevated)); border-color: color-mix(in srgb, var(--warn) 45%, transparent); }
-.alert-bad { background: color-mix(in srgb, var(--bad) 12%, var(--bg-elevated)); border-color: color-mix(in srgb, var(--bad) 45%, transparent); }
-.alert strong { display: block; margin-bottom: 2px; }
-.alert form { display: flex; gap: 8px; margin-top: 6px; }
+.strip:empty { display: none; }
+.chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 7px 16px 7px 0;
+  margin-right: 16px;
+  border-right: 1px solid var(--border);
+  font-size: 12px;
+  white-space: nowrap;
+  color: inherit;
+  text-decoration: none;
+}
+.chip:last-child { border-right: 0; }
+.chip:hover .chip-label { color: var(--text); }
+.chip-label { color: var(--text-muted); }
+.chip b { font-family: var(--mono); font-weight: 600; font-variant-numeric: tabular-nums; }
+.chip-good b { color: var(--good); }
+.chip-warn b { color: var(--warn); }
+.chip-bad b { color: var(--bad); }
+/* Says whether anything is flowing, which is a state and not a verdict. */
+.chip-active .chip-label { color: var(--text); }
+.chip-idle b { color: var(--text-muted); }
+.chip-sep { color: var(--text-muted); }
+/* After the chip states, so a direction keeps its own colour inside any of them. */
+.chip .rate-down, .rate-down { color: var(--rx); }
+.chip .rate-up, .rate-up { color: var(--tx); }
+/* Except a stale reading, which must not look like a live one. */
+.chip-warn .rate-down, .chip-warn .rate-up { color: var(--warn); }
 
-/* Cards */
+/* ---------- alerts ---------- */
+
+.alerts { display: flex; flex-direction: column; gap: 8px; }
+.alerts:not(:empty) { margin-bottom: 16px; }
+.alert {
+  padding: 11px 14px;
+  border: 1px solid;
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  overflow-wrap: anywhere;
+}
+.alert-warn { background: color-mix(in srgb, var(--warn) 9%, var(--bg-elevated)); border-color: color-mix(in srgb, var(--warn) 55%, transparent); }
+.alert-bad { background: color-mix(in srgb, var(--bad) 9%, var(--bg-elevated)); border-color: color-mix(in srgb, var(--bad) 55%, transparent); }
+.alert strong { display: block; margin-bottom: 2px; }
+.alert code + strong, .alert strong strong { display: inline; }
+.alert form { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+
+/* ---------- tunnel path ---------- */
+
+.path {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 120px minmax(0, 1.2fr) 90px minmax(0, 1.4fr) 90px minmax(0, 1fr);
+  align-items: center;
+  padding: 18px 20px;
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.hop { min-width: 0; padding-left: 12px; border-left: 3px solid var(--border); }
+.hop-up { border-left-color: var(--good); }
+.hop-down { border-left-color: var(--bad); }
+.hop > span, .hop > strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hop-label { font-size: 12px; color: var(--text-muted); }
+.hop-name { font: 650 19px/1.35 var(--mono); }
+.hop-down .hop-name { color: var(--bad); }
+.hop-idle .hop-name { color: var(--text-muted); }
+.hop-detail { font: 12px/1.5 var(--mono); color: var(--text-muted); }
+
+.link { padding: 0 12px; text-align: center; font: 11px/1.5 var(--mono); color: var(--text-muted); }
+.link span { display: block; min-height: 1.5em; white-space: nowrap; }
+.link i { display: block; height: 2px; margin: 3px 0; background: var(--good); }
+/* Broken into gaps, so a cut link is told apart without colour. */
+.link-down i { background: repeating-linear-gradient(90deg, var(--bad) 0 4px, transparent 4px 10px); }
+.link-idle i { background: var(--border); }
+/* Packets, only while something is being transferred. */
+.link-flowing i {
+  background: repeating-linear-gradient(90deg, var(--rx) 0 10px, var(--border) 10px 16px);
+  background-size: 16px 2px;
+  animation: flow 0.7s linear infinite;
+}
+@keyframes flow { to { background-position: 16px 0; } }
+
+/* ---------- cards and panels ---------- */
+
+.card, .panel {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+.card { padding: 14px 20px 18px; }
+.panel { overflow: hidden; }
+.card h2, .panel-head h2 { font-size: 15px; font-weight: 650; }
+.card h2 { margin-bottom: 10px; }
+.panel-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  flex-wrap: wrap;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border);
+}
+.panel-actions { display: flex; gap: 8px 12px; align-items: center; flex-wrap: wrap; }
+.muted { color: var(--text-muted); font-weight: 400; font-size: 12px; }
+
+/* The rule goes under a heading, binding it to the values beneath. */
+.card-section {
+  margin: 0 0 10px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-muted);
+}
+.band { margin-top: 20px; }
+.band:first-of-type { margin-top: 8px; }
+.band form { display: flex; gap: 8px; flex-wrap: wrap; }
+
 /* Gluetun beside the two services feeding it. Gluetun has the most to say, so it takes a
-   column to itself and the others stack next to it; below 1000px they are one column. */
-.cards { display: grid; gap: 20px; align-items: start; }
+   column to itself and the others stack next to it. */
+.cards { display: grid; gap: 16px; align-items: start; }
 @media (min-width: 1000px) {
   .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; }
   .cards > .card:first-of-type { grid-row: 1 / span 2; }
 }
-.card {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 14px 16px;
-}
-/* Card titles are headings: full-size and in the body colour, so a card announces
-   itself. The small muted uppercase treatment they used to share with band titles left
-   three levels of the hierarchy looking identical. */
-.card h2, .panel-head h2 {
-  font-size: 17px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  color: var(--text);
-  margin-bottom: 4px;
-}
-.card h2 { margin-bottom: 10px; }
-/* A qualifier after the title stays small and muted, so it reads as a subtitle. */
-.card h2 .muted, .panel-head h2 .muted { letter-spacing: 0; }
-.card-current { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
 
-/* A merged card carries three sections' worth of rows, so it gets two columns of the
-   grid where there is room and falls back to one when there is not. */
-/* Three columns: the current server, the candidate that would replace it, and the
-   decision between them. */
-.selection {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-  gap: 14px;
-}
-.selection-column {
-  min-width: 0;
-  padding: 14px 16px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  background: var(--bg);
-}
-
-/* Inside a selection column each value sits on its label's line. */
-.kv.one { grid-template-columns: 1fr; gap: 0; }
-.kv.one > div {
-  display: flex;
-  justify-content: space-between;
-  align-items: baseline;
-  gap: 16px;
-  padding: 6px 0;
-  border-top: 1px solid var(--border);
-}
-.kv.one dt { flex: none; font-size: 12px; }
-.kv.one dd { min-width: 0; text-align: right; white-space: normal; overflow-wrap: break-word; }
-
-/* The three figures a server is judged on, large enough to compare across the columns. */
-.kv.metrics { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 12px 0 14px; }
-/* Wraps, because "not probed" is wider than a third of a column at this size. */
-.kv.metrics dd { font-size: 20px; line-height: 1.25; font-weight: 650; font-variant-numeric: tabular-nums; white-space: normal; }
-/* The load bar goes under its number rather than after it. */
-.kv.metrics .bar { display: block; width: 100%; margin: 6px 0 0; }
-
-/* The decision in words, ahead of the numbers behind it. */
-.kv.verdict { grid-template-columns: 1fr; margin-bottom: 14px; }
-.kv.verdict dd { font-size: 15px; font-weight: 550; }
-
-@media (max-width: 900px) {
-  .selection { grid-template-columns: 1fr; }
-}
-
-/* Narrow screens: the top bar has three things to fit and a phone has room for about one and
-   a half of them.
-
-   The strip gets its own row rather than a squeezed sliver of the first. With flex: 1 1 auto
-   and min-width: 0 it would shrink to whatever the title left over - forty or fifty pixels,
-   scrolling one chip at a time, which is worse than useless. Full width and scrolling
-   sideways is the same pattern, given enough room to be read.
-
-   The strip is also aligned left here rather than centred: centring a row that overflows means
-   it starts mid-scroll, hiding the first chip - which is the tunnel, the one that matters
-   most. */
-@media (max-width: 700px) {
-  .topbar {
-    padding: 10px 14px;
-    gap: 10px;
-  }
-  .topbar .brand { flex: 1 1 auto; min-width: 0; }
-  /* The subtitle is a description, not a status: on a phone the vertical space it costs in a
-     sticky bar is worth more than the sentence. */
-  .subtitle { display: none; }
-  .logo { font-size: 20px; }
-  .topbar h1 { font-size: 15px; }
-  .strip {
-    order: 3;
-    flex: 1 0 100%;
-    justify-content: flex-start;
-    /* Room for the scroll shadow, and so the chips are not flush against the edge. */
-    padding-bottom: 4px;
-  }
-  /* A little margin so a scrolled chip is not clipped by the rounded corner of the bar. */
-  .strip > .chip:last-child { margin-right: 4px; }
-
-  /* 40px of a 360px screen was page padding. */
-  main { padding: 14px 12px 40px; }
-  .card { padding: 12px 12px; }
-  .kv.metrics dd { font-size: 17px; }
-  .views { margin-bottom: -10px; }
-  .views a { padding: 8px 10px; }
-  /* What a phone has room for: rank, server, load, latency, score and Use. The rest is in
-     the panel a row opens. */
-  #candidates :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(8), :nth-child(9)):not([colspan]) { display: none; }
-  #candidates :is(th, td) { padding: 7px 8px; }
-  /* The activity line can be a whole sentence - "waiting for gluetun's vpn loop to settle
-     (running for 12s)". Given a full row it would push the pills off the bar, so it is capped
-     and truncated instead; the full text is in the element's own title. */
-  .activity { max-width: 45vw; }
-  #activity-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-}
-
-/* Touch targets.
-
-   Keyed on the pointer rather than the width: a tablet has plenty of room and still cannot hit
-   a 22px button reliably, and a narrow desktop window has a mouse and does not need 44px
-   everywhere. The small buttons - Hide, Clear, Explain, Submit code - were 3px of padding
-   around 12px text, about 22px tall against the ~44px a fingertip actually needs. */
-@media (pointer: coarse) {
-  button.small {
-    padding: 9px 14px;
-    font-size: 13px;
-  }
-  button { padding: 11px 15px; }
-  /* The row's Use button sits in a dense table, so it gets height without the width that
-     would widen every column. */
-  #candidates button.small { padding: 9px 10px; }
-  .toggle { padding: 6px 0; }
-}
-
-/* Sub-headings inside a merged card, so "Tunnel" and "Exit address" stay legibly
-   apart without going back to being separate cards. */
-/* A band's title. The rule goes *under* the heading, binding it to the values beneath;
-   above the heading it read as a separator between unrelated rows, which is what made
-   the sections hard to attribute. Separation between bands is the margin instead. */
-.card-section {
-  margin: 0 0 10px;
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.07em;
-  color: var(--text-muted);
-  font-weight: 600;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--border);
-}
-
-/* A band groups a heading with the values it owns. */
-.band { margin-top: 20px; }
-.band:first-of-type { margin-top: 12px; }
-
-/* A server's name and location, above its rows. */
-.compare-name {
-  font-size: 16px;
-  font-weight: 650;
-  font-family: var(--mono);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.compare-sub { font-size: 12px; color: var(--text-muted); font-family: inherit; }
-.selection .hostname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.selection .tags { margin: 4px 0 8px; }
-code { font-family: var(--mono); font-size: 0.92em; background: var(--bg-inset); padding: 1px 4px; border-radius: 4px; }
 .card-note {
   margin: 10px 0 0;
   font-size: 12px;
   color: var(--text-muted);
-  /* These hold error messages, and an error message contains a URL - "QBITTORRENT_URL=
-     http://192.168.1.10:60001 was refused..." is one unbreakable token wider than a phone.
-     A card has no overflow of its own, so without this the whole page scrolls sideways. */
+  /* An error message contains a URL, which is one unbreakable token wider than a phone. */
   overflow-wrap: anywhere;
 }
 .card-note.error:not(:empty) { color: var(--bad); }
 
+/* Label above value, flowing into as many columns as fit. */
 .kv {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
-  gap: 8px 20px;
+  grid-template-columns: repeat(auto-fill, minmax(165px, 1fr));
+  gap: 10px 20px;
   margin: 0;
 }
 .kv > div { min-width: 0; }
-/* Long values take the full width rather than being squeezed into half a card. */
 .kv > div.wide { grid-column: 1 / -1; }
-.kv dt { font-size: 11px; color: var(--text-muted); margin-bottom: 1px; }
+.kv dt { font-size: 12px; color: var(--text-muted); }
 .kv dd {
   margin: 0;
-  font-size: 13px;
-  font-family: var(--mono);
-  /* Truncate rather than wrap. "anywhere" used to break mid-token, turning
-     149.50.216.213 into "149.50.216.21" + "3" and Europe/Stockholm into
-     "Europe/Stockh" + "olm", which is harder to read than a clipped value. */
+  font: 13px/1.5 var(--mono);
+  /* Truncated rather than wrapped: breaking an address mid-token is harder to read than a
+     clipped value, and the full text is the tooltip. */
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Prose-like values (an organisation name) read better in the body font and may
-   wrap at word boundaries, since there is no token to mangle. */
-.kv dd.prose {
-  font-family: inherit;
-  white-space: normal;
-  overflow-wrap: break-word;
-}
+.kv dd.prose { font-family: inherit; white-space: normal; overflow-wrap: break-word; }
+.kv dd a { color: var(--accent); }
 
-/* Toolbar, inside the Controls panel. */
-.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 16px; }
-/* A toolbar inside a card band, where the card already provides the padding. */
-.toolbar.inline { padding: 0; }
+/* Label and value on one line. */
+.rows { margin: 0; }
+.rows > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 4px 0; }
+.rows dt { flex: none; font-size: 13px; color: var(--text-muted); }
+.rows dd { margin: 0; min-width: 0; font: 13px/1.5 var(--mono); text-align: right; overflow-wrap: anywhere; }
+
+/* ---------- server selection ---------- */
+
+.selection { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 16px 32px; align-items: start; }
+.table-scroll.compare-scroll { max-height: none; }
+.compare th, .compare td { padding: 8px 20px 8px 0; vertical-align: top; }
+.compare thead th { position: static; padding-bottom: 12px; background: none; font-size: 12px; }
+.compare thead span { display: block; }
+.compare thead .tags { display: flex; margin-top: 6px; }
+.compare-name { font: 650 22px/1.4 var(--mono); color: var(--text); }
+.compare-sub { font-size: 13px; font-weight: 400; color: var(--text); }
+.compare tbody th { font-size: 13px; font-weight: 400; color: var(--text-muted); white-space: normal; }
+.compare tbody td { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.compare .figure td { font-size: 17px; font-weight: 600; }
+.compare .figure th { padding-top: 11px; }
+.compare tbody tr:hover { background: none; }
+
+.decision .card-section:not(:first-child) { margin-top: 18px; }
+.verdict { margin-bottom: 10px; font-size: 16px; font-weight: 600; line-height: 1.4; overflow-wrap: break-word; }
+
+/* ---------- plots ---------- */
+
+.plots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); gap: 16px; }
+.plot { min-height: 240px; margin: 12px 14px; overflow: hidden; }
+.plot svg { display: block; }
+.plot text { font: 11px var(--mono); fill: var(--text-muted); }
+.plot-empty { padding: 100px 12px 0; text-align: center; color: var(--text-muted); }
+.plot .grid { stroke: var(--border); stroke-dasharray: 2 4; }
+.plot .axis { stroke: var(--text-muted); }
+.plot g[data-hostname] { cursor: pointer; }
+.dot-other { fill: var(--text-muted); fill-opacity: 0.6; }
+.dot-blocked { fill: transparent; stroke: var(--warn); }
+.dot-best { fill: var(--good); }
+.dot-active { fill: var(--accent); stroke: var(--bg-elevated); stroke-width: 2; }
+.plot g[data-hostname]:hover .dot { stroke: var(--text); stroke-width: 2; }
+.plot .dot-label { font-size: 12px; font-weight: 600; }
+.plot .dot-label-active { fill: var(--accent); }
+.plot .dot-label-best { fill: var(--good); }
+.area-down { fill: var(--rx); fill-opacity: 0.35; stroke: var(--rx); stroke-width: 1.5; }
+.area-up { fill: var(--tx); fill-opacity: 0.35; stroke: var(--tx); stroke-width: 1.5; }
+.traffic-now { display: flex; gap: 16px; font: 13px var(--mono); }
+
+/* ---------- controls ---------- */
+
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 button {
   font: inherit;
-  padding: 7px 13px;
-  border-radius: 8px;
+  padding: 7px 14px;
   border: 1px solid var(--border);
+  border-radius: var(--radius);
   background: var(--bg-elevated);
   color: var(--text);
   cursor: pointer;
 }
 button:hover:not(:disabled) { border-color: var(--accent); }
-button:disabled { opacity: 0.5; cursor: progress; }
+button:active:not(:disabled) { background: var(--bg); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+/* One appearance for every control that acts on an integration, whichever card it is in. */
+button.control { background: var(--bg-inset); font-weight: 550; }
+button.small { padding: 3px 10px; font-size: 12px; }
 
-/* One appearance for every control that acts on an integration, whichever card it sits in.
-   They used to differ - one accent-filled "primary" among plain ones - which read as a
-   ranking of importance that did not exist: reconnecting is not more significant than
-   stopping the VPN. Uniform, so a control is recognisable as a control and the card it sits
-   in says what it acts on. */
-button.control {
-  background: var(--bg-inset);
-  border-color: var(--border);
-  color: var(--text);
-  font-weight: 550;
+.toggle { display: inline-flex; align-items: center; gap: 9px; margin-left: 8px; cursor: pointer; }
+.toggle input {
+  appearance: none;
+  position: relative;
+  width: 34px; height: 18px;
+  margin: 0;
+  border: 1px solid var(--text-muted);
+  border-radius: 9px;
+  cursor: pointer;
 }
-button.control:hover:not(:disabled) {
-  border-color: var(--accent);
-  color: var(--accent);
+.toggle input::before {
+  content: "";
+  position: absolute;
+  top: 2px; left: 2px;
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: var(--text-muted);
 }
+.toggle input:checked { background: var(--accent); border-color: var(--accent); }
+.toggle input:checked::before { left: 18px; background: var(--on-accent); }
+.toggle input:focus-visible { outline-offset: 2px; }
 
-button.small { padding: 3px 9px; font-size: 12px; }
-
-.toggle { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; }
 input[type="search"], input[type="text"] {
   font: inherit;
-  /* 16px, not the body's 14px, and on every screen rather than behind a media query.
-     Mobile Safari zooms the whole viewport when a text field smaller than 16px takes focus,
-     and it does not zoom back out - so typing a hostname into the "why is this missing?" box
-     left the page magnified and scrolled sideways. The extra two pixels cost nothing. */
+  /* 16px on every screen: mobile Safari zooms the page when a smaller field takes focus, and
+     does not zoom back out. */
   font-size: 16px;
-  padding: 6px 10px;
-  border-radius: 8px;
+  padding: 4px 10px;
   border: 1px solid var(--border);
-  background: var(--bg-inset);
+  border-radius: var(--radius);
+  background: var(--bg);
   color: var(--text);
-  /* Grow into the space available, shrink when there is none. A 220px minimum plus a button
-     beside it overflowed a phone-width card sideways, which is the one direction a page must
-     never scroll. */
+  /* Grows into the space available and shrinks when there is none. */
   flex: 1 1 12em;
   min-width: 0;
   max-width: 24em;
 }
+/* A fixed width, so the button beside a filter stays on its row. */
+.panel-actions input[type="search"] { flex: 0 1 auto; width: 15em; }
+input::placeholder { color: var(--text-muted); opacity: 1; }
 
-/* Panels and tables */
-.panel {
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  overflow: hidden;
-}
-.panel-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 12px 16px;
-  border-bottom: 1px solid var(--border);
-}
+/* ---------- tables ---------- */
 
-.muted { color: var(--text-muted); font-weight: 400; font-size: 12px; }
-
-.kv dd a { color: var(--accent); text-decoration: none; }
-.kv dd a:hover { text-decoration: underline; }
-
-
-/* Wide content scrolls inside its own container so the page never scrolls
-   sideways on a phone. */
-.table-scroll { overflow: auto; max-height: max(360px, calc(100vh - 240px)); }
-.table-scroll.short { max-height: 320px; }
-
+/* Wide content scrolls inside its own container so the page never scrolls sideways. */
+.table-scroll { overflow: auto; max-height: max(360px, calc(100vh - 220px)); }
+.table-scroll.short { max-height: 380px; }
 table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th, td { padding: 7px 12px; text-align: left; white-space: nowrap; }
+th, td { padding: 6px 12px; text-align: left; white-space: nowrap; }
+th:first-child, td:first-child { padding-left: 20px; }
+.compare th:first-child, .compare td:first-child { padding-left: 0; }
 thead th {
   position: sticky;
   top: 0;
-  background: var(--bg-inset);
-  font-size: 11px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  color: var(--text-muted);
-  font-weight: 600;
   z-index: 1;
+  background: var(--bg-inset);
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
 }
 th[data-sort] { cursor: pointer; user-select: none; }
 th[data-sort]:hover, th[aria-sort] { color: var(--text); }
@@ -530,213 +431,207 @@ th[aria-sort="ascending"]::after { content: " ↑"; }
 th[aria-sort="descending"]::after { content: " ↓"; }
 tbody tr { border-top: 1px solid var(--border); }
 tbody tr:hover { background: var(--bg-inset); }
-tr.is-current { background: color-mix(in srgb, var(--accent) 14%, transparent); }
-tr.is-current:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+/* The margin keeps a row reached with the keyboard clear of the sticky header. */
+#candidates tbody tr[data-hostname] { cursor: pointer; scroll-margin-top: 44px; }
+/* And clear of the top bar when it is the page that scrolls. */
+html { scroll-padding-top: 100px; }
 
-/* Blocked: listed so the server is not simply missing, but visibly not usable.
-   The amber wash plus a left edge marks the whole row without relying on colour
-   alone - the rank is "–" and the Use button is disabled either way. */
-tr.is-blocked { background: color-mix(in srgb, var(--warn) 16%, transparent); }
-tr.is-blocked:hover { background: color-mix(in srgb, var(--warn) 24%, transparent); }
-tr.is-blocked > td:first-child { box-shadow: inset 3px 0 0 var(--warn); }
+tr.is-current { background: color-mix(in srgb, var(--accent) 13%, transparent); }
+tr.is-current:hover { background: color-mix(in srgb, var(--accent) 20%, transparent); }
+/* Listed so the server is not simply missing, but visibly not usable. The x at the edge and
+   the disabled button say it without colour. */
+tr.is-blocked { background: color-mix(in srgb, var(--warn) 8%, transparent); }
+tr.is-blocked:hover { background: color-mix(in srgb, var(--warn) 15%, transparent); }
 tr.is-blocked > td { color: var(--text-muted); }
-/* Switch history sits in a half-width panel, where two full hostnames plus a
-   reason plus an error message cannot fit on one unbreakable line - the row grew
-   past the panel and produced a horizontal scrollbar. Cells that hold prose or
-   hostnames may wrap; the arrow between the hostnames is a natural break point, so
-   "from → to" and "0.750 → 0.400" simply stack when the panel is narrow. Only the
-   timestamp is pinned to one line - "3h ago" broken across two lines looks like a
-   rendering fault, and it is short enough to always fit. */
+
+/* The route code keeps its width when empty, so the ranks beside it line up. */
+.code { display: inline-block; width: 1ch; font-family: var(--mono); font-weight: 700; }
+.rank .code { float: left; font-size: 15px; line-height: 1.3; }
+.code-active { color: var(--accent); }
+.code-best { color: var(--good); }
+.code-blocked { color: var(--warn); }
+.legend { font-size: 12px; color: var(--text-muted); white-space: nowrap; }
+.legend .code:not(:first-child) { margin-left: 10px; }
+
+/* History cells hold prose and hostnames, so they wrap; the timestamp does not. */
 #history td { white-space: normal; }
 #history td:first-child { white-space: nowrap; }
 
-td.num, th.num { text-align: right; font-family: var(--mono); font-variant-numeric: tabular-nums; }
+td.num, th.num { text-align: right; }
+td.num { font-family: var(--mono); font-variant-numeric: tabular-nums; }
 td.right, th.right { text-align: right; }
-.hostname { font-family: var(--mono); font-size: 12px; color: var(--text-muted); }
+.hostname { font: 12px/1.5 var(--mono); color: var(--text-muted); overflow-wrap: anywhere; }
 
-/* Load bar */
-.bar { position: relative; display: inline-block; width: 54px; height: 6px; border-radius: 3px; background: var(--bg-inset); vertical-align: middle; margin-left: 8px; }
-.bar > span { position: absolute; inset: 0 auto 0 0; border-radius: 3px; background: var(--good); }
+/* Load, as a ten-segment meter: each lit segment is ten per cent. */
+.bar { position: relative; display: inline-block; width: 59px; height: 9px; margin-left: 9px; vertical-align: baseline; background: var(--border); -webkit-mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 6px); mask: repeating-linear-gradient(90deg, #000 0 5px, transparent 5px 6px); }
+.bar > span { position: absolute; inset: 0 auto 0 0; background: var(--good); }
 .bar.warn > span { background: var(--warn); }
 .bar.bad > span { background: var(--bad); }
 
 .tags { display: flex; gap: 4px; flex-wrap: wrap; }
+/* One line in the table, so every row is the same height. */
+#candidates .tags { flex-wrap: nowrap; }
 .tag {
-  font-size: 10px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  background: var(--bg-inset);
+  padding: 0 6px;
   border: 1px solid var(--border);
+  border-radius: var(--radius);
+  font: 11px/1.6 var(--mono);
   color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
 }
+/* Filled, unlike every other tag: "which row am I on" is what the table is scanned for. */
+.tag-current { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.tag-p2p { color: var(--text); }
+.tag-excluded { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 50%, var(--border)); }
+.tag-blocked { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); }
+.tag-free { color: var(--good); }
 
-/* Logs */
-.logs { list-style: none; margin: 0; padding: 8px 0; max-height: 320px; overflow: auto; }
-.logs li { display: grid; grid-template-columns: 70px 52px 1fr; gap: 10px; padding: 4px 16px; font-family: var(--mono); font-size: 12px; }
-.logs li + li { border-top: 1px solid color-mix(in srgb, var(--border) 55%, transparent); }
-.logs .time { color: var(--text-muted); }
-.logs .level { text-transform: uppercase; font-size: 10px; align-self: center; }
+.freshness { font-weight: 400; font-size: 12px; color: var(--text-muted); }
+.freshness.stale { color: var(--warn); }
+.ok { color: var(--good); }
+.no { color: var(--bad); }
+
+/* ---------- log ---------- */
+
+.logs { list-style: none; margin: 0; padding: 6px 0; max-height: max(360px, calc(100vh - 300px)); overflow: auto; }
+.logs li { display: grid; grid-template-columns: max-content 44px minmax(0, 1fr); gap: 14px; padding: 3px 20px; font: 12px/1.6 var(--mono); }
+.logs li.empty { display: block; }
+.logs li:hover { background: var(--bg-inset); }
+.logs .time, .logs .level-info, .logs .level-debug { color: var(--text-muted); }
 .logs .level-warn { color: var(--warn); }
 .logs .level-error { color: var(--bad); }
-.logs .level-info { color: var(--text-muted); }
-.logs .msg { overflow-wrap: break-word; white-space: normal; }
+.logs .msg { overflow-wrap: anywhere; white-space: normal; }
 
-/* Settings and stats grids */
-.settings {
-  padding: 14px 16px;
-}
-/* One group per subject, each an independent grid, so a short group does not stretch its
-   rows to line up with a long one. */
-.settings-group + .settings-group { margin-top: 18px; }
-.settings-group .kv {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px 18px;
-  margin: 0;
-}
-.settings-group .kv { padding: 8px 0 0; }
-.settings-group > .card-section { margin: 0; }
-/* The variable names are identifiers, so they are set in the mono face like the values.
-   Reading UPPER_SNAKE_CASE in a proportional face is needlessly hard. */
-.settings-group dt { font-family: var(--mono); }
-/* A variable that was actually set is marked on the row rather than by dimming the ones
-   that were not: most variables are defaults, and greying them made the panel unreadable
-   while colliding with the meaning grey carries elsewhere ("absent", not "in effect"). */
-.settings-group .configured {
-  border-left: 2px solid var(--accent);
-  padding-left: 8px;
-}
-/* Label above value rather than beside it.
-   Side by side, a long value such as /gluetun/servers/protonvpn.json could not
-   fit next to its label, and because flex items default to min-width:auto it
-   refused to shrink and painted over the neighbouring column instead. Stacking
-   gives the value the full column width, so there is nothing to overflow. */
-.settings-group .kv > div {
-  display: block;
-  min-width: 0;
-  border-bottom: 1px dashed color-mix(in srgb, var(--border) 70%, transparent);
-  padding-bottom: 6px;
-}
-.settings dt {
-  color: var(--text-muted);
-  font-size: 11px;
-  margin-bottom: 2px;
-}
-.settings dd {
-  margin: 0;
-  min-width: 0;
-  font-family: var(--mono);
-  font-size: 12px;
-  overflow-wrap: break-word;
-}
+/* ---------- settings ---------- */
 
-/* Toast */
+.settings { padding: 16px 20px 20px; }
+.settings-group + .settings-group { margin-top: 24px; }
+.settings-group .kv { grid-template-columns: repeat(auto-fill, minmax(min(100%, 290px), 1fr)); }
+.settings-group dt { font-family: var(--mono); overflow-wrap: anywhere; }
+/* A variable that was actually set is marked on the row rather than by dimming the others:
+   a default is very much in effect. */
+.settings-group .configured { border-left: 2px solid var(--accent); padding-left: 10px; }
+.settings dd { min-width: 0; white-space: normal; overflow-wrap: anywhere; }
+
+/* ---------- server lookup ---------- */
+
+.explain { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--border); }
+.explain p { margin: 0 0 6px; }
+.explain-reasons, .explain-physical { margin: 8px 0 0; padding-left: 18px; font-size: 13px; overflow-wrap: anywhere; }
+.explain-notes { margin: 8px 0 0; padding-left: 18px; font-size: 13px; }
+.explain-reasons li { color: var(--bad); }
+.explain-notes li { color: var(--good); }
+.explain-physical li { color: var(--text-muted); }
+.explain-note { padding: 12px 0 0; color: var(--text-muted); font-size: 13px; overflow-wrap: anywhere; }
+.explain-note.error { color: var(--bad); }
+
+/* ---------- dialogs and toast ---------- */
+
+/* Native <dialog>, so Escape, focus handling and the backdrop are the browser's job. */
+dialog {
+  width: min(760px, calc(100vw - 24px));
+  max-height: calc(100vh - 48px);
+  overflow-y: auto;
+  padding: 16px 20px 20px;
+  background: var(--bg-elevated);
+  color: var(--text);
+  border: 1px solid var(--text-muted);
+  border-radius: var(--radius);
+}
+#keys { width: min(420px, calc(100vw - 24px)); }
+#keys .rows { margin-top: 12px; }
+dialog::backdrop { background: rgb(0 0 0 / 60%); }
+.modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+dialog h2 { font-size: 17px; font-weight: 650; }
+#modal-name { font-family: var(--mono); font-size: 22px; }
+.card-tags { margin-top: 10px; }
+
 .toast {
   position: fixed;
   bottom: 18px;
   left: 50%;
   transform: translateX(-50%);
-  padding: 10px 16px;
-  border-radius: 8px;
-  background: var(--bg-elevated);
-  border: 1px solid var(--border);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
-  max-width: min(90vw, 560px);
   z-index: 50;
+  max-width: min(90vw, 560px);
+  padding: 10px 16px;
+  border: 1px solid var(--text-muted);
+  border-left-width: 4px;
+  border-radius: var(--radius);
+  background: var(--bg-elevated);
+  overflow-wrap: anywhere;
 }
-.toast.bad { border-color: var(--bad); color: var(--bad); }
+.toast.bad { border-color: var(--bad); }
 .toast.good { border-color: var(--good); }
 
-.card-tags { margin: 0 0 10px; }
-/* Filled rather than outlined, unlike every other tag: "which row am I on" is the question
-   the table is scanned for most, and a green outline among a dozen outlined tags is not much
-   easier to find than a grey one. The row tint says the same thing but is easy to lose on a
-   long page. */
-.tag-current {
-  background: var(--good);
-  border-color: var(--good);
-  color: var(--on-good);
-  font-weight: 600;
+/* ---------- narrower screens ---------- */
+
+@media (max-width: 1000px) {
+  .selection { grid-template-columns: minmax(0, 1fr); }
+  .masthead { gap: 8px 16px; }
+  .clock, .version { display: none; }
+  .path { grid-template-columns: minmax(0, 1fr) 78px minmax(0, 1fr) 78px minmax(0, 1.4fr) 78px minmax(0, 1fr); padding: 16px 14px; }
+  .hop-name { font-size: 16px; }
+  .hop > .hop-detail { white-space: normal; }
+  .link { padding: 0 6px; }
+  /* Transferred and features are in the panel a row opens; Use has to be in reach. */
+  #candidates :is(th, td):is(:nth-child(8), :nth-child(9)):not([colspan]) { display: none; }
 }
-.tag-p2p { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
-.tag-excluded { color: var(--bad); border-color: color-mix(in srgb, var(--bad) 45%, var(--border)); }
-.tag-blocked { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 55%, var(--border)); }
 
+@keyframes flow-down { to { background-position: 0 8px; } }
 
-/* Freshness badge next to a panel heading, amber once the data is overdue. */
-.freshness { font-weight: 400; font-size: 12px; color: var(--text-muted); }
-.freshness.stale { color: var(--warn); }
-
-.tag-free { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, var(--border)); }
-.tag-paid { color: var(--text-muted); }
-
-.ok { color: var(--good); }
-.no { color: var(--bad); }
-
-/* Server lookup results */
-.explain { padding: 12px 16px; border-top: 1px solid var(--border); }
-.explain p { margin: 0 0 6px; }
-.explain-reasons, .explain-physical {
-  margin: 8px 0 0;
-  padding-left: 18px;
-  font-size: 13px;
-  /* Hostnames and reasons, both long and both unbreakable at a space in the worst case. The
-     list sits inside a card, which does not clip, so this is what keeps the page from
-     scrolling sideways when a lookup returns a long explanation. */
-  overflow-wrap: anywhere;
+@media (max-width: 700px) {
+  /* The path runs downwards, each link a short vertical stretch beside its caption. */
+  .path { grid-template-columns: minmax(0, 1fr); padding: 14px 12px; }
+  .link { display: flex; align-items: center; gap: 12px; padding: 6px 0; text-align: left; }
+  .link i { order: -1; width: 3px; height: 22px; margin: 0; }
+  .link-down i { background: repeating-linear-gradient(var(--bad) 0 4px, transparent 4px 8px); }
+  .link-flowing i {
+    background: repeating-linear-gradient(var(--rx) 0 5px, var(--border) 5px 8px);
+    background-size: 3px 8px;
+    animation-name: flow-down;
+  }
+  main { padding: 12px 10px 40px; }
+  .masthead { flex-wrap: wrap; padding: 8px 12px 0; }
+  .views { order: 3; flex: 1 0 100%; }
+  .views a { padding: 8px 12px 8px 0; margin-right: 8px; }
+  /* A phone has no number keys to press. */
+  .views kbd, #show-keys { display: none; }
+  .activity { max-width: 45vw; }
+  .strip { justify-content: flex-start; padding: 0 12px; }
+  .card { padding: 12px 12px 14px; }
+  .panel-head { padding: 10px 12px; }
+  .settings { padding: 12px; }
+  .kv { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+  .kv dd { white-space: normal; overflow-wrap: anywhere; }
+  .plot { margin: 10px 6px; }
+  .legend { display: none; }
+  .compare th, .compare td { padding-right: 10px; white-space: normal; }
+  .compare td > span { white-space: normal; }
+  .compare-name { font-size: 15px; white-space: nowrap; }
+  .panel-actions, .panel-actions input[type="search"] { flex: 1 1 0; }
+  .panel-actions { flex-basis: 100%; flex-wrap: nowrap; }
+  .compare .figure td { font-size: 13px; white-space: nowrap; }
+  .compare .figure .bar { display: none; }
+  /* The tags and hostnames are in the panel a row opens. */
+  .compare thead .tags, .compare thead .hostname { display: none; }
+  .logs li { grid-template-columns: max-content minmax(0, 1fr); gap: 0 12px; padding: 5px 12px; }
+  .logs .msg { grid-column: 1 / -1; }
+  /* What a phone has room for: rank, server, load, latency, score and Use. */
+  #candidates :is(th, td):is(:nth-child(3), :nth-child(4), :nth-child(8), :nth-child(9)):not([colspan]) { display: none; }
+  #candidates :is(th, td) { padding: 7px 6px; }
+  #candidates .hostname { display: none; }
+  #candidates .bar { display: none; }
 }
-.explain-reasons li { color: var(--bad); }
-.explain-notes li { color: var(--good); margin-top: 2px; }
-.explain-physical li { color: var(--text-muted); margin-top: 2px; }
-.explain-note {
-  padding: 12px 16px;
-  margin: 0;
-  color: var(--text-muted);
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-.explain-note.error { color: var(--bad); }
-/* Wraps, like every other form here: without it the input and its button were pinned to one
-   line and overflowed a narrow card. */
-#explain-form { display: flex; gap: 8px; flex-wrap: wrap; }
 
-/* Candidate detail panel.
+/* Touch targets, keyed on the pointer rather than the width: a tablet has plenty of room and
+   still cannot hit a 22px button reliably. */
+@media (pointer: coarse) {
+  button { padding: 11px 15px; }
+  button.small { padding: 9px 14px; font-size: 13px; }
+  #candidates button.small { padding: 9px 10px; }
+  .toggle { padding: 8px 0; }
+}
 
-   A native <dialog>, so Escape, focus handling and the backdrop are the browser's job.
-   Styled to match a card, because that is what it is: the same bands and kv rows, given
-   the room the table row could not spare. */
-#candidate-modal {
-  background: var(--bg-elevated);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 16px 18px;
-  /* Wide enough for the two-column kv rows, but never wider than a small screen. */
-  width: min(720px, calc(100vw - 32px));
-  max-height: calc(100vh - 64px);
-  overflow-y: auto;
+@media (prefers-reduced-motion: reduce) {
+  .spinner { animation-duration: 4s; }
+  .link-flowing i { animation: none; }
 }
-#candidate-modal::backdrop {
-  background: rgb(0 0 0 / 55%);
-}
-#candidate-modal .modal-head {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-#candidate-modal h2 {
-  font-size: 17px;
-  font-weight: 650;
-  letter-spacing: -0.01em;
-  margin: 0;
-}
-#candidate-modal .hostname { margin-top: 2px; }
-#candidate-modal .card-tags { margin-top: 10px; }
-
-/* A row is clickable, so it says so on hover. The pointer is the only affordance that
-   fits in a dense table. */
-#candidates tbody tr[data-hostname] { cursor: pointer; }
-#candidates tbody tr[data-hostname]:hover { background: var(--bg-inset); }

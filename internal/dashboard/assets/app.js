@@ -291,6 +291,9 @@ function render() {
   renderServersFile();
   renderTransfer();
   renderLatency();
+  renderPath();
+  recordTraffic();
+  renderPlots();
   renderCandidates();
   renderHistory();
   renderSettings();
@@ -689,11 +692,226 @@ function renderBest() {
       + 'outrank a quieter one. Comes from ' + (from || 'a Gluetun port-forwarding setting') + '.'
     : '';
 
+  renderDeltas(selection.current, best);
+
   // One line, in the engine's own words, for why nothing is happening.
   const decision = selection.explanation
     ? selection.explanation
     : (selection.mode === 'none' ? 'reconnect mode is "none"' : 'switch is due');
   text('best-decision', decision);
+}
+
+// renderDeltas fills the Change column: what moving to the best candidate would do.
+//
+// Lower is better for all three, so a fall is coloured as good. Left blank when either side
+// was never measured, since a difference against an assumed value is not a measurement.
+function renderDeltas(current, best) {
+  const delta = (id, from, to, format) => {
+    if (from === null || to === null) {
+      setHTML(el(id), '–');
+      return;
+    }
+    const change = to - from;
+    const level = Math.abs(change) < 0.0005 ? 'muted' : change < 0 ? 'ok' : 'no';
+    const sign = level === 'muted' ? '±' : change < 0 ? '−' : '+';
+    setHTML(el(id), `<span class="${level}">${sign}${escapeHTML(format(Math.abs(change)))}</span>`);
+  };
+  const both = current && best;
+  const measured = (server) => (both && server.rtt_known ? server.rtt_ms : null);
+  delta('delta-load', both ? current.load : null, both ? best.load : null, (v) => `${v}%`);
+  delta('delta-rtt', measured(current), measured(best), (v) => `${trimZero(v)} ms`);
+  delta('delta-score', both && !current.excluded ? current.score : null,
+    both ? best.score : null, (v) => v.toFixed(3));
+}
+
+/* ---------- tunnel path ---------- */
+
+// renderPath draws the tunnel hop by hop: Gluetun, the Proton server, the exit address and
+// what can reach back in. The links between them carry what is measured on that stretch.
+function renderPath() {
+  const { gluetun, selection } = snapshot;
+  const transfer = snapshot.transfer || {};
+  const exit = gluetun.exit || {};
+  const current = selection.current;
+  const up = gluetun.reachable && gluetun.status === 'running';
+  const ports = gluetun.forwarded_ports || [];
+  // The engine keeps the last ports it read, as it does the exit address, so both are only
+  // live while the reading is current.
+  const portsLive = up && ports.length > 0 && gluetun.exit_current;
+
+  const node = (label, name, details, level) => `<div class="hop hop-${level}">
+      <span class="hop-label">${escapeHTML(label)}</span>
+      <strong class="hop-name" title="${escapeHTML(name)}">${escapeHTML(name)}</strong>
+      ${details.filter(Boolean).map((detail) =>
+        `<span class="hop-detail" title="${escapeHTML(detail)}">${escapeHTML(detail)}</span>`).join('')}
+    </div>`;
+  // Down is the tunnel being down. A stretch with nothing to report while the tunnel is up -
+  // no port asked for, an exit address not read yet - is idle, not a fault.
+  const state = (known) => (known ? 'up' : up ? 'idle' : 'down');
+  const link = (caption, note, level, moving) => `<div class="link link-${level} ${moving ? 'link-flowing' : ''}">
+      <span>${escapeHTML(caption)}</span><i aria-hidden="true"></i><span>${escapeHTML(note)}</span>
+    </div>`;
+
+  const flowing = up && Boolean(transfer.reachable)
+    && (transfer.download_speed > 0 || transfer.upload_speed > 0);
+  const place = [...new Set([exit.city, exit.country].filter(Boolean))].join(', ');
+  // The exit address outlives the tunnel in Gluetun's answers, so an old one says so.
+  const exitKnown = Boolean(exit.ip);
+  const exitLive = up && exitKnown && gluetun.exit_current;
+
+  setHTML(el('path'), [
+    node('Gluetun', gluetun.reachable ? (gluetun.status || 'unknown') : 'unreachable',
+      [(gluetun.tunnel_ipv4 || [])[0], gluetun.version], up ? 'up' : 'down'),
+    link(gluetun.vpn_type || 'tunnel',
+      current && current.rtt_known ? `${current.rtt_ms} ms` : 'not probed', state(up), flowing),
+    node('Proton server', current ? current.server_name : 'unknown',
+      current ? [current.entry_ip, `${current.city || current.country}, load ${current.load}%`]
+        : ['not identified yet'], state(up && current)),
+    link('exit', exitKnown && !exitLive ? 'last seen' : '', state(exitLive), flowing && exitLive),
+    node('Public address', exit.ip || 'not reported', [place, exit.organization],
+      state(exitLive)),
+    link('inbound', portsLive ? 'forwarded' : ports.length ? 'last seen' : 'closed', state(portsLive), false),
+    node('Forwarded port', ports.length ? ports.join(', ')
+      : gluetun.port_forwarding_enabled === false ? 'not requested' : 'none',
+    [transfer.configured ? `qBittorrent: ${transfer.port_forwarding || 'unknown'}` : ''],
+    state(portsLive)),
+  ].join(''));
+}
+
+/* ---------- plots ---------- */
+
+// Drawn at the element's own width rather than scaled to it, so the labels stay readable on
+// a phone. Nothing to draw into while the view is hidden.
+function plotWidth(node) {
+  return Math.max(0, Math.floor(node.clientWidth));
+}
+
+function renderPlots() {
+  // Before either is drawn: showing the second panel halves the width of the first.
+  el('traffic-panel').hidden = !(snapshot.transfer || {}).configured;
+  renderField();
+  renderTraffic();
+}
+
+// niceCeiling rounds an axis maximum up to 1, 2 or 5 times a power of ten.
+function niceCeiling(value) {
+  if (!(value > 0)) return 1;
+  const power = 10 ** Math.floor(Math.log10(value));
+  return [1, 2, 5, 10].map((step) => step * power).find((step) => step >= value);
+}
+
+// renderField plots every probed candidate by latency and load. The best place to be is the
+// bottom left corner, and a server far from it explains its own rank.
+//
+// Unprobed servers are left out and counted instead: they have no latency to be placed at.
+function renderField() {
+  const node = el('field');
+  const width = plotWidth(node);
+  const listed = snapshot.candidates || [];
+  // The server in use may be outside the filters or below the listed rows, and it is the one
+  // the rest are compared with, so it is plotted regardless.
+  const current = snapshot.selection.current;
+  const missing = current && !listed.some((candidate) => candidate.hostname === current.hostname);
+  const plotted = missing ? [...listed, { ...current, is_current: true }] : listed;
+  const probed = plotted.filter((candidate) => candidate.rtt_known);
+  text('field-count', `${probed.length} of ${plotted.length} probed`
+    + (current && !current.rtt_known ? ', the server in use is not' : ''));
+  if (!width) return;
+  if (!probed.length) {
+    setHTML(node, '<p class="plot-empty">No latency measured yet.</p>');
+    return;
+  }
+
+  const height = 240;
+  const pad = { left: 44, right: 14, top: 12, bottom: 34 };
+  const most = niceCeiling(Math.max(...probed.map((candidate) => candidate.rtt_ms)));
+  const x = (ms) => pad.left + (ms / most) * (width - pad.left - pad.right);
+  const y = (load) => height - pad.bottom - (Math.min(load, 100) / 100) * (height - pad.top - pad.bottom);
+
+  const grid = [0, 25, 50, 75, 100].map((load) =>
+    `<line class="grid" x1="${pad.left}" x2="${width - pad.right}" y1="${y(load)}" y2="${y(load)}"/>`
+    + `<text x="${pad.left - 8}" y="${y(load) + 4}" text-anchor="end">${load}%</text>`).join('')
+    + [0, 0.25, 0.5, 0.75, 1].map((part) =>
+      `<text x="${x(most * part)}" y="${height - pad.bottom + 16}" text-anchor="${part === 1 ? 'end' : 'middle'}">`
+      + `${trimZero(most * part)}${part === 1 ? ' ms' : ''}</text>`).join('');
+
+  // The two that matter last, so nothing is drawn over them.
+  const best = (snapshot.selection.best || {}).hostname;
+  const weight = (candidate) => (candidate.is_current ? 2 : candidate.hostname === best ? 1 : 0);
+  const dots = [...probed].sort((a, b) => weight(a) - weight(b)).map((candidate) => {
+    const kind = candidate.blocked ? 'blocked' : candidate.is_current ? 'active'
+      : candidate.hostname === best ? 'best' : 'other';
+    const [cx, cy] = [x(candidate.rtt_ms).toFixed(1), y(candidate.load).toFixed(1)];
+    // Labelled towards the middle, so a server near the right edge keeps its name.
+    const left = cx > width * 0.75;
+    const label = kind === 'active' || kind === 'best'
+      ? `<text class="dot-label dot-label-${kind}" x="${Number(cx) + (left ? -10 : 10)}" y="${Number(cy) + (kind === 'best' ? 14 : -6)}"`
+        + ` text-anchor="${left ? 'end' : 'start'}">${escapeHTML(candidate.server_name)}</text>` : '';
+    return `<g data-hostname="${escapeHTML(candidate.hostname)}"><title>${escapeHTML(
+      `${candidate.server_name}, ${candidate.city || candidate.country}: ${candidate.load}% load, ${candidate.rtt_ms} ms`)}</title>`
+      + `<circle class="dot dot-${kind}" cx="${cx}" cy="${cy}" r="${weight(candidate) ? 6 : 3.5}"/>${label}</g>`;
+  }).join('');
+
+  setHTML(node, `<svg width="${width}" height="${height}" role="img"
+    aria-label="Candidates by latency and load. The table below has the same figures.">${grid}${dots}</svg>`);
+}
+
+// The readings this page has seen, for the traffic plot. Kept here only: the engine stores
+// no series, so the plot starts when the page is opened.
+const trafficWindow = 30 * 60 * 1000;
+let trafficSeen = [];
+
+function recordTraffic() {
+  const transfer = snapshot.transfer || {};
+  if (!transfer.configured || !transfer.reachable || !transfer.has_reading) return;
+  const at = new Date(transfer.last_check).getTime();
+  const last = trafficSeen[trafficSeen.length - 1];
+  if (Number.isNaN(at) || (last && at <= last.at)) return;
+  trafficSeen.push({ at, down: transfer.download_speed || 0, up: transfer.upload_speed || 0 });
+  trafficSeen = trafficSeen.filter((reading) => reading.at >= at - trafficWindow);
+}
+
+// renderTraffic draws download above the line and upload below it, on one scale.
+function renderTraffic() {
+  const transfer = snapshot.transfer || {};
+  if (!transfer.configured) return;
+  setHTML(el('traffic-now'), transfer.has_reading
+    ? `<b class="rate-down">${escapeHTML(rate(transfer.download_speed))} down</b>`
+      + ` <b class="rate-up">${escapeHTML(rate(transfer.upload_speed))} up</b>`
+      + (transfer.reachable ? '' : ' <span class="no">last reading</span>')
+    : '<span class="muted">no reading yet</span>');
+
+  const node = el('traffic');
+  const width = plotWidth(node);
+  if (!width) return;
+  if (trafficSeen.length < 2) {
+    setHTML(node, '<p class="plot-empty">Collecting. The plot covers the time this page has been open.</p>');
+    return;
+  }
+
+  const height = 240;
+  const pad = { left: 14, right: 14, top: 18, bottom: 34 };
+  const first = trafficSeen[0].at;
+  const span = trafficSeen[trafficSeen.length - 1].at - first;
+  const top = niceCeiling(Math.max(1000, ...trafficSeen.map((reading) => reading.down)));
+  const low = niceCeiling(Math.max(1000, ...trafficSeen.map((reading) => reading.up)));
+  // Shared, so a tall area is more traffic than a short one whichever way it points.
+  const scale = (height - pad.top - pad.bottom) / (top + low);
+  const zero = pad.top + top * scale;
+  const x = (at) => pad.left + ((at - first) / span) * (width - pad.left - pad.right);
+  const area = (field, sign) => `M${x(first).toFixed(1)} ${zero.toFixed(1)}`
+    + trafficSeen.map((reading) =>
+      `L${x(reading.at).toFixed(1)} ${(zero - sign * reading[field] * scale).toFixed(1)}`).join('')
+    + `L${x(first + span).toFixed(1)} ${zero.toFixed(1)}Z`;
+
+  setHTML(node, `<svg width="${width}" height="${height}" role="img"
+    aria-label="Download above the line and upload below it, over ${humanize(Math.round(span / 1000))}">
+    <path class="area-down" d="${area('down', 1)}"/><path class="area-up" d="${area('up', -1)}"/>
+    <line class="axis" x1="${pad.left}" x2="${width - pad.right}" y1="${zero}" y2="${zero}"/>
+    <text x="${pad.left}" y="${pad.top - 5}">${escapeHTML(rate(top))} down</text>
+    <text x="${pad.left}" y="${height - pad.bottom + 12}">${escapeHTML(rate(low))} up</text>
+    <text x="${width - pad.right}" y="${height - 6}" text-anchor="end">last ${humanize(Math.round(span / 1000))}</text>
+  </svg>`);
 }
 
 // parseDuration reads Go's duration format ("5m0s", "1h30m", "90s") into seconds.
@@ -999,6 +1217,16 @@ function renderLatency() {
   text('latency-coverage', total ? `${covered} of ${total} candidates` : '–');
 }
 
+// routeCode marks a row the way a router lists its routes: one character, in a fixed place,
+// so the server in use and the best one are found by scanning down the edge.
+function routeCode(candidate) {
+  const best = (snapshot.selection.best || {}).hostname === candidate.hostname;
+  const [code, kind, meaning] = candidate.blocked ? ['x', 'blocked', 'cannot use']
+    : candidate.is_current ? ['>', 'active', best ? 'in use, and the best' : 'in use']
+      : best ? ['*', 'best', 'best candidate'] : ['', 'none', ''];
+  return `<b class="code code-${kind}" title="${meaning}">${escapeHTML(code)}</b>`;
+}
+
 // sortCandidates orders the rows by the chosen column.
 //
 // Servers that cannot be used stay last, and so does a value that was never measured: "not
@@ -1087,7 +1315,7 @@ function renderCandidates() {
     return `<tr class="${candidate.is_current ? 'is-current' : ''} ${candidate.blocked ? 'is-blocked' : ''}"
       data-hostname="${escapeHTML(candidate.hostname)}" tabindex="0"
       title="${escapeHTML(candidate.blocked ? blockedWhy : 'Click for details')}">
-      <td class="num">${candidate.blocked ? '<span class="muted">–</span>' : candidate.rank}</td>
+      <td class="num rank">${routeCode(candidate)}${candidate.blocked ? '<span class="muted">–</span>' : candidate.rank}</td>
       <td><div>${escapeHTML(candidate.server_name)}</div><div class="hostname">${escapeHTML(candidate.hostname)}</div></td>
       <td>${escapeHTML(candidate.country)}</td>
       <td>${candidate.city ? escapeHTML(candidate.city) : '<span class="muted">–</span>'}</td>
@@ -1169,10 +1397,16 @@ const SETTING_GROUPS = [
 // Secret values never arrive here at all. The engine sends "set" or "not set" for those,
 // which is the diagnostic part and none of the sensitive part.
 function renderSettings() {
-  const variables = (snapshot.settings || {}).variables || [];
+  const every = (snapshot.settings || {}).variables || [];
+  const term = el('settings-filter').value.trim().toLowerCase();
+  const variables = every.filter((variable) =>
+    `${variable.name} ${variable.value}`.toLowerCase().includes(term));
+  if (every.length && !variables.length) {
+    setHTML(el('settings'), '<p class="muted">No setting matches that filter.</p>');
+    return;
+  }
   if (!variables.length) {
-    el('settings').innerHTML = '<div><dt>unavailable</dt><dd class="muted">'
-      + 'this build did not report its configuration</dd></div>';
+    setHTML(el('settings'), '<p class="muted">This build did not report its configuration.</p>');
     return;
   }
 
@@ -1239,20 +1473,33 @@ function renderStats() {
     .join('');
 }
 
+// clockTime is 24-hour local time, for the clock and the log alike, so the two can be compared.
+function clockTime(date) {
+  return date.toLocaleTimeString('en-GB');
+}
+
+let logRecords = [];
+
 function renderLogs(records) {
-  setHTML(el('logs'), records.map((record) => {
-    const time = new Date(record.time).toLocaleTimeString();
+  logRecords = records;
+  const term = el('log-filter').value.trim().toLowerCase();
+  // Matched against the text on screen, so what is copied from a line finds that line.
+  const attributes = (record) => Object.entries(record.attrs || {})
+    .filter(([key]) => key !== 'time' && key !== 'level')
+    .map(([key, value]) => `${key}=${value}`)
+    .join(' ');
+  const shown = records.filter((record) =>
+    `${record.level || 'info'} ${record.message} ${attributes(record)}`.toLowerCase().includes(term));
+  setHTML(el('logs'), shown.map((record) => {
+    const time = clockTime(new Date(record.time));
     const level = (record.level || 'info').toLowerCase();
-    const attrs = Object.entries(record.attrs || {})
-      .filter(([key]) => key !== 'time' && key !== 'level')
-      .map(([key, value]) => `${key}=${value}`)
-      .join(' ');
+    const attrs = attributes(record);
     return `<li>
       <span class="time">${escapeHTML(time)}</span>
       <span class="level level-${escapeHTML(level)}">${escapeHTML(level)}</span>
       <span class="msg">${escapeHTML(record.message)}${attrs ? ' <span class="muted">' + escapeHTML(attrs) + '</span>' : ''}</span>
     </li>`;
-  }).join('') || '<li class="muted">No log records yet.</li>');
+  }).join('') || `<li class="empty muted">${term ? 'No record matches that filter.' : 'No log records yet.'}</li>`);
 }
 
 /* ---------- actions ---------- */
@@ -1353,6 +1600,8 @@ function showView() {
   for (const panel of document.querySelectorAll('[data-panel]')) {
     panel.hidden = panel.dataset.panel !== view;
   }
+  // The plots are sized to their panel, which has no width until it is shown.
+  if (snapshot) renderPlots();
 }
 
 window.addEventListener('hashchange', () => {
@@ -1373,6 +1622,55 @@ document.addEventListener('keydown', (event) => {
   if (sort) sortBy(sort);
   else openCandidateModal(hostname);
 });
+
+// Single-key shortcuts. They navigate and nothing else: no key here can switch, stop or
+// clear anything, because a key pressed in the wrong window must not cost a connection.
+document.addEventListener('keydown', (event) => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return;
+  if (document.querySelector('dialog[open]')) return;
+  const field = event.target.closest && event.target.closest('input, select, textarea');
+  if (field) {
+    if (event.key === 'Escape') field.blur();
+    return;
+  }
+
+  const panel = document.querySelector('[data-panel]:not([hidden])');
+  const view = document.querySelectorAll('[data-view]')[Number(event.key) - 1];
+  if (/^[1-9]$/.test(event.key) && view) {
+    location.hash = view.getAttribute('href');
+  } else if (event.key === '/') {
+    const search = panel.querySelector('[data-search]');
+    if (search) search.focus();
+  } else if (event.key === '?') {
+    el('keys').showModal();
+  } else if (event.key === 'j' || event.key === 'k') {
+    const rows = [...panel.querySelectorAll('#candidates tbody tr[data-hostname]')];
+    if (!rows.length || el('candidates-body').hidden) return;
+    const at = rows.indexOf(document.activeElement.closest('tr'));
+    const next = at < 0 ? 0 : at + (event.key === 'j' ? 1 : -1);
+    rows[Math.max(0, Math.min(rows.length - 1, next))].focus();
+  } else {
+    return;
+  }
+  event.preventDefault();
+});
+
+el('show-keys').addEventListener('click', () => el('keys').showModal());
+el('keys-close').addEventListener('click', () => el('keys').close());
+el('log-filter').addEventListener('input', () => renderLogs(logRecords));
+el('settings-filter').addEventListener('input', () => { if (snapshot) renderSettings(); });
+
+let resizing;
+window.addEventListener('resize', () => {
+  clearTimeout(resizing);
+  resizing = setTimeout(() => { if (snapshot) renderPlots(); }, 100);
+});
+
+function tick() {
+  el('clock').textContent = clockTime(new Date());
+}
+tick();
+setInterval(tick, 1000);
 
 document.addEventListener('click', (event) => {
   // Starting or stopping one of Gluetun's loops. The destructive direction asks first:
@@ -1413,7 +1711,7 @@ document.addEventListener('click', (event) => {
   // A candidate row opens its detail panel. Checked last, and only for clicks that were
   // not on a control: the Use button lives inside the row, and a click that both
   // switched the tunnel and opened a panel would be indefensible.
-  const row = event.target.closest('tr[data-hostname]');
+  const row = event.target.closest('tr[data-hostname], g[data-hostname]');
   if (row && !event.target.closest('button, a, input')) {
     openCandidateModal(row.dataset.hostname);
   }
